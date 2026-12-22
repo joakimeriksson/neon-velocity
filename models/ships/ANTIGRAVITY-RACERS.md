@@ -2,7 +2,7 @@
 
 Installed asset mapping:
 
-- `player.glb`: Needle — ivory/red spearhead (rebuilt in detail by `tools/blender/build_needle.py`; the notes below are about the other four)
+- `player.glb`: Needle — ivory/red spearhead
 - `ai_0.glb`: Fork — yellow twin-prong
 - `ai_1.glb`: Manta — teal/ivory delta
 - `ai_2.glb`: Brute — orange heavy pods
@@ -11,15 +11,15 @@ Installed asset mapping:
 The existing race loader uses these filenames automatically. No gameplay scripts
 or project settings need modification. Restart the race after Godot imports the files.
 
-Each GLB is scaled for the existing ship envelope, points along -Z, and includes
-EngineL/EngineR/Headlight/Cockpit nodes. Materials are batched into 7–8 meshes per
-ship. Original liveries are preserved rather than replaced by runtime team tint.
+All five are built by script from the concept sheet: `tools/blender/build_needle.py` for the
+Needle and `tools/blender/build_fleet.py` for the other four, 12-16k triangles each. They point
+along -Z and carry EngineL/EngineR/Headlight/Cockpit/TipL/TipR empties and hinged FlapL/FlapR
+airbrakes. The scale of an Engine empty is the size of that engine, which sizes its flame.
+Liveries are kept rather than replaced by a runtime team tint.
 
-These are first-pass low-poly concept interpretations, with material colors and
-coarse shapes rather than the concept art's detailed weathering and panel textures.
 The game's current common collision shape remains active. Broad/short silhouettes
 such as Manta occupy less of its length; tune collision later if precise contact matters.
 
 `antigravity-reference/` contains the original concept, actual mesh previews, and
-editable Python source. `antigravity-model-manifest.json` records actual bounds
+the Python source of the first low-poly versions. `antigravity-model-manifest.json` records actual bounds
 and triangle counts for these game-scaled files.

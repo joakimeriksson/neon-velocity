@@ -114,7 +114,10 @@ void fragment() {
 		vec3 r = reflect(-VIEW, n);
 		float rx = dot(r, across);
 		float ru = max(dot(r, NORMAL), 0.0);
-		float t = (half_w * sign(rx) - m.x) / (abs(rx) < 1e-3 ? 1e-3 * sign(rx + 1e-6) : rx);
+		// Straight down the road the ray never meets a wall: keep the distance finite, or one bad
+		// pixel blooms into a white disc.
+		float to_side = rx < 0.0 ? -1.0 : 1.0;
+		float t = clamp((half_w * to_side - m.x) / (to_side * max(abs(rx), 0.002)), 0.0, 600.0);
 		float hit = t * ru;
 		float at = m.y + t * dot(r, ahead);
 		// The rougher and farther, the more the light smears.
@@ -126,12 +129,12 @@ void fragment() {
 		mirror = neon * (tube + foot) * 1.5;
 		// Over the wall stands the city: tall smears of sign light.
 		float col_id = floor(at / 9.0);
-		float lit = step(0.52, hash21(vec2(col_id, sign(rx) * 5.0)));
+		float lit = step(0.52, hash21(vec2(col_id, to_side * 5.0)));
 		vec3 sign_light = mix(city_a, city_b, step(0.5, hash21(vec2(col_id, 2.0))));
 		float over = smoothstep(wall_height, wall_height * 1.8, hit) * exp(-hit * 0.045);
 		mirror += sign_light * lit * over * 0.35 * smoothstep(0.0, 0.25, fract(at / 9.0)) * smoothstep(1.0, 0.75, fract(at / 9.0));
 		float grazing = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 4.0);
-		mirror *= (0.05 + 0.95 * grazing) * film * exp(-t * 0.012);
+		mirror = clamp(mirror * (0.05 + 0.95 * grazing) * film * exp(-t * 0.012), vec3(0.0), vec3(8.0));
 	}
 	NORMAL = n;
 	ALBEDO = albedo * (1.0 - 0.45 * film);

@@ -293,6 +293,8 @@ func _install_model(path: String) -> void:
 	for socket_name in sockets:
 		var socket: Node3D = model.find_child(socket_name, true, false)
 		if socket:
+			if _glow_mat:   # the model says how big its engines are
+				_flame_size = 0.62 * socket.scale.x
 			for node in sockets[socket_name]:
 				var keep_basis: Basis = node.transform.basis
 				node.position = body.to_local(socket.global_position)

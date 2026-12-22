@@ -285,7 +285,7 @@ func _add_signs() -> void:
 		var width: float = _rng.randf_range(6.0, minf(30.0, face_w[best] * 0.9))
 		if _rng.randf() < 0.12:
 			width = minf(48.0, face_w[best] * 0.95)  # giant billboard
-		var height: float = width * _rng.randf_range(0.25, 0.6)
+		var height: float = width * _rng.randf_range(0.32, 0.6)
 		if _rng.randf() < 0.2:
 			var t := width
 			width = height * 0.6
@@ -311,6 +311,7 @@ func _add_signs() -> void:
 
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/neon_sign.gdshader")
+	mat.set_shader_parameter("strength", lerpf(0.75, 1.5, clampf(_env.get("window_lit", 1.0), 0.0, 1.0)))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = mat

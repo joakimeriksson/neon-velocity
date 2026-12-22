@@ -23,26 +23,30 @@ const NIGHT_RAIN := {
 	"disc_size": 0.045, "disc_energy": 1.6, "sky_curve": 0.3,
 }
 const DUSK := {
-	"sky_top": Color(0.12, 0.06, 0.2), "sky_horizon": Color(1.0, 0.45, 0.18),
-	"sun_color": Color(1.0, 0.6, 0.3), "sun_energy": 1.6, "sun_rotation": Vector3(-8, 110, 0),
-	"ambient": 0.6, "fog_color": Color(0.6, 0.3, 0.2), "fog_density": 0.002,
-	"vol_fog": 0.008, "vol_fog_albedo": Color(0.9, 0.6, 0.45), "vol_fog_emission": Color(0.35, 0.15, 0.06),
-	"rain": false, "window_lit": 0.6, "exposure": 0.95,
-	"clouds": 0.45, "cloud_lit": Color(1.0, 0.55, 0.3), "cloud_dark": Color(0.2, 0.1, 0.22), "stars": 0.8,
+	"sky_top": Color(0.05, 0.05, 0.20), "sky_horizon": Color(0.74, 0.27, 0.38),
+	"sun_color": Color(1.0, 0.64, 0.46), "sun_energy": 1.1, "sun_rotation": Vector3(-8, 110, 0),
+	"ambient": 0.6, "fog_color": Color(0.24, 0.15, 0.38), "fog_density": 0.0018, "aerial": 0.25,
+	"vol_fog": 0.004, "vol_fog_albedo": Color(0.65, 0.58, 0.80), "vol_fog_emission": Color(0.06, 0.04, 0.13),
+	"rain": false, "window_lit": 0.6, "exposure": 1.0,
+	"clouds": 0.45, "cloud_lit": Color(1.0, 0.50, 0.42), "cloud_dark": Color(0.13, 0.08, 0.26), "stars": 0.8,
 	"disc_size": 0.05, "disc_energy": 1.2, "sky_curve": 0.45,
+	"contrast": 1.06,
+	"saturation": 1.08,
 }
 const DAY := {
-	"sky_top": Color(0.22, 0.45, 0.85), "sky_horizon": Color(0.78, 0.85, 0.92),
+	"sky_top": Color(0.10, 0.34, 0.80), "sky_horizon": Color(0.78, 0.85, 0.92),
 	"sun_color": Color(1.0, 0.96, 0.9), "sun_energy": 2.6, "sun_rotation": Vector3(-48, 35, 0),
-	"ambient": 1.6, "fog_color": Color(0.7, 0.78, 0.9), "fog_density": 0.0012,
-	"vol_fog": 0.004, "vol_fog_albedo": Color(0.9, 0.92, 0.95), "vol_fog_emission": Color(0.06, 0.07, 0.08),
-	"rain": false, "window_lit": 0.05, "exposure": 0.85, "line_glow": 0.55,
+	"ambient": 1.6, "fog_color": Color(0.60, 0.76, 0.92), "fog_density": 0.0007,
+	"vol_fog": 0.0, "vol_fog_albedo": Color(0.9, 0.92, 0.95), "vol_fog_emission": Color(0.06, 0.07, 0.08),
+	"rain": false, "window_lit": 0.05, "exposure": 0.92, "line_glow": 0.55,
 	"clouds": 0.38, "cloud_lit": Color(1.0, 1.0, 1.0), "cloud_dark": Color(0.6, 0.66, 0.76), "stars": 0.0,
 	"disc_size": 0.03, "disc_energy": 1.0, "sky_curve": 0.4,
+	"contrast": 1.06,
+	"saturation": 1.16,
 }
 const SUNRISE := {
-	"sky_top": Color(0.2, 0.36, 0.64), "sky_horizon": Color(0.95, 0.78, 0.64),
-	"sun_color": Color(1.0, 0.87, 0.7), "sun_energy": 2.0, "sun_rotation": Vector3(-24, 35, 0),
+	"sky_top": Color(0.2, 0.36, 0.64), "sky_horizon": Color(1.0, 0.74, 0.55),
+	"sun_color": Color(1.0, 0.82, 0.62), "sun_energy": 2.3, "sun_rotation": Vector3(-24, 35, 0),
 	"ambient": 1.0, "fog_color": Color(0.8, 0.8, 0.84), "fog_density": 0.00045,
 	"vol_fog": 0.0, "vol_fog_albedo": Color(0.95, 0.86, 0.8), "vol_fog_emission": Color(0, 0, 0),
 	"rain": false, "window_lit": 0.25, "exposure": 1.0,
@@ -53,6 +57,8 @@ const SUNRISE := {
 	"line_glow": 0.4,
 	"clouds": 0.42, "cloud_lit": Color(1.0, 0.86, 0.76), "cloud_dark": Color(0.5, 0.5, 0.62), "stars": 0.0,
 	"disc_size": 0.035, "disc_energy": 1.0, "sky_curve": 0.4,
+	"contrast": 1.06,
+	"saturation": 1.12,
 }
 const DAWN := {
 	"sky_top": Color(0.3, 0.36, 0.45), "sky_horizon": Color(0.65, 0.62, 0.6),

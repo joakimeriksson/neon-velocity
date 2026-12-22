@@ -39,10 +39,12 @@ def B(p):
     return Vector((p[0], -p[2], p[1]))
 
 
-def reset():
+def reset(primary=None, secondary=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OBJS.clear()
+    rng.seed(7)
     for name, (col, metal, rough, emit) in MATS.items():
+        col = {"hull_primary": primary, "hull_secondary": secondary}.get(name) or col
         m = bpy.data.materials.new(name)
         m.use_nodes = True
         s = m.node_tree.nodes["Principled BSDF"]
@@ -281,6 +283,75 @@ def pipe(name, pts, r, mat, seg=8, group="hull"):
     return add(name, verts, faces, mat, smooth=60, group=group)
 
 
+def nozzle(x, y, z, k=1.0, squash=1.0):
+    """An engine from its collar (at z) aft: twelve petals, a burnt throat, glowing rings, and a
+    plug on struts. `k` scales it (1 = 0.17 m radius), `squash` flattens it."""
+    c = (x, y, z - 1.86 * k)
+
+    def turn(name, prof, mat, **kw):
+        lathe(name, c, [(r * k, zz * k) for r, zz in prof], mat, squash=squash, **kw)
+    turn("collar", [(0.120, 1.88), (0.172, 1.90), (0.178, 1.95), (0.168, 1.99), (0.150, 1.99)], "metal_titanium", rims=(1, 2, 3))
+    for i in range(12):
+        a = 2 * math.pi * (i + 0.5) / 12
+        ca, sa = math.cos(a), math.sin(a)
+        vs = []
+        for zz, r, w, t in ((1.97, 0.166, 0.040, 0.014), (2.13, 0.150, 0.034, 0.010)):
+            for rr, ww in ((r, w), (r - t, w)):
+                for q in (-1, 1):
+                    vs.append((c[0] + (ca * rr - sa * ww * q) * k, c[1] + (sa * rr + ca * ww * q) * k * squash, c[2] + zz * k))
+        add("petal", vs, [(0, 1, 5, 4), (3, 2, 6, 7), (0, 4, 6, 2), (1, 3, 7, 5), (4, 5, 7, 6), (0, 2, 3, 1)], "metal_burnt", {4, 5, 6, 7})
+    turn("throat", [(0.150, 2.10), (0.135, 2.00), (0.118, 1.86), (0.060, 1.80), (0.0, 1.80)], "dark_recess")
+    turn("glow_ring0", [(0.132, 2.035), (0.120, 2.03), (0.120, 2.01), (0.130, 2.00)], "glow_engine")
+    turn("glow_ring1", [(0.112, 1.93), (0.096, 1.925), (0.096, 1.90), (0.112, 1.89)], "glow_engine")
+    turn("burner", [(0.088, 1.822), (0.030, 1.83)], "glow_engine")
+    turn("plug", [(0.044, 1.80), (0.042, 1.93), (0.026, 2.02), (0.0, 2.07)], "metal_burnt", seg=16)
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        box("strut", (c[0] + math.cos(a) * 0.08 * k, c[1] + math.sin(a) * 0.08 * k * squash, c[2] + 1.95 * k), (0.085 * k, 0.010, 0.05 * k),
+            "metal_titanium", rot=(0, 0, math.atan2(math.sin(a) * squash, math.cos(a))), bev=0.002)
+
+
+def canopy(z, y, length, w, h, trim="hull_primary", stripe="hull_secondary"):
+    """A glass teardrop in a titanium frame, nose at z, with a fairing in the ship's paint."""
+    def ring(ww, top, base):
+        r = [(0, top), (0.42 * ww, base + (top - base) * 0.9), (0.82 * ww, base + (top - base) * 0.52), (ww, base), (0.6 * ww, base - 0.10), (0, base - 0.10)]
+        return r + [(-x, yy) for x, yy in r[4:0:-1]]
+    rows = [(0.0, 0.18, 0.06), (0.15, 0.67, 0.48), (0.36, 0.95, 0.90), (0.58, 1.0, 1.0), (0.79, 0.86, 0.80), (1.0, 0.47, 0.30)]
+    can = Surf([(z + f * length, ring(w * a, y + h * b, y + 0.03 * f)) for f, a, b in rows])
+
+    def at(f):
+        return z + f * length
+    can.skin("glass", "glass_canopy", 26)
+    can.plate("sill_r", at(0.01), at(0.97), 2.55, 3.2, "metal_titanium", h=0.016, gap=0.0)
+    can.plate("sill_l", at(0.01), at(0.97), -3.2, -2.55, "metal_titanium", h=0.016, gap=0.0)
+    for f, bw in ((0.19, 0.028), (0.47, 0.028), (0.71, 0.04)):
+        can.plate("bow", at(f) - bw / 2, at(f) + bw / 2, -2.6, 2.6, "metal_titanium", h=0.010, gap=0.0)
+    can.plate("fairing", at(0.73), at(0.99), -2.6, 2.6, trim, h=0.022)
+    can.plate("fairing_stripe", at(0.74), at(0.98), -0.5, 0.5, stripe, h=0.030)
+    p = can.at(at(0.84), 0)
+    box("beacon", (0, p.y + 0.03, p.z), (0.03, 0.03, 0.09), "glow_red")
+
+
+def oct_ring(w, h, y, k=0.62):
+    """Ten points round a chamfered box: 0 top, 1 top edge, 2 shoulder, 3 lower side, 4 bottom edge, 5 bottom."""
+    r = [(0, y + h), (k * w, y + h), (w, y + k * h), (w, y - k * h), (k * w, y - h), (0, y - h)]
+    return r + [(-x, yy) for x, yy in r[4:0:-1]]
+
+
+def louvres(surf, z, v, n, w, mat="metal_titanium", pitch=0.046):
+    for i in range(n):
+        p = surf.at(z + i * pitch, v)
+        box("louvre", (p.x, p.y + 0.014, p.z), (w, 0.016, 0.026), mat, rot=(math.radians(-24), 0, 0), bev=0.003)
+
+
+def airbrake(side, x, y, z, w=0.16, length=0.30, tilt=0.0, mat="hull_secondary"):
+    """A hinged panel; returns the hinge for `finish(origins=...)`."""
+    g = "Flap" + side
+    box("flap", (x, y, z), (w, 0.016, length), mat, rot=(0, 0, tilt), group=g, bev=0.005)
+    box("flap_line", (x, y + 0.010, z), (w * 0.66, 0.006, length * 0.66), "hull_graphite", rot=(0, 0, tilt), group=g, bev=0.002)
+    return g, (x, y - 0.008, z - length / 2)
+
+
 def text(name, body, surf, z, v, size, mat, turn=0.0, font=None, h=0.017, flip=False):
     """Stencilled lettering wrapped onto a surface; reads from behind the ship."""
     cu = bpy.data.curves.new(name, "FONT")
@@ -381,7 +452,9 @@ def finish(groups, empties, path, origins=None):
         tris += len(ob.data.loop_triangles)
     for name, p in empties.items():
         e = bpy.data.objects.new(name, None)
-        e.location = B(p)
+        e.location = B(p[:3])
+        if len(p) > 3:   # an engine's size, read by the game for its flame
+            e.scale = (p[3],) * 3
         bpy.context.scene.collection.objects.link(e)
     bpy.ops.object.select_all(action="DESELECT")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=True,

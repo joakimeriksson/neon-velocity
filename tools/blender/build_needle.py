@@ -140,27 +140,7 @@ def main():
             pipe("line", [(s * 0.20, -0.06, -0.62 + d), (s * 0.31, -0.10 - d, -0.38 + d), (s * 0.385, -0.115 - d, -0.05), (s * 0.43, -0.12 - d, 0.55), (s * 0.44, -0.12 - d, 1.25), (s * 0.40, -0.09 - d * 0.6, 1.62), (s * 0.36, 0.0, 1.80)], r, m)
         for z in (0.0, 0.34, 0.68, 1.02):
             box("clamp", (s * 0.425, -0.155, z), (0.05, 0.125, 0.026), "hull_graphite", rot=(0, 0, s * 0.1))
-        # The nozzle: collar, twelve petals, a burnt throat, glowing rings, a plug with struts.
-        c = (s * ex, ey, 0)
-        lathe("collar", c, [(0.120, 1.88), (0.172, 1.90), (0.178, 1.95), (0.168, 1.99), (0.150, 1.99)], "metal_titanium", rims=(1, 2, 3))
-        for i in range(12):
-            a = 2 * math.pi * (i + 0.5) / 12
-            ca, sa = math.cos(a), math.sin(a)
-            ta = (-sa, ca)
-            vs = []
-            for z, r, w, t in ((1.97, 0.166, 0.040, 0.014), (2.13, 0.150, 0.034, 0.010)):
-                for rr, ww in ((r, w), (r - t, w)):
-                    for q in (-1, 1):
-                        vs.append((c[0] + ca * rr + ta[0] * ww * q, c[1] + sa * rr + ta[1] * ww * q, z))
-            add("petal", vs, [(0, 1, 5, 4), (3, 2, 6, 7), (0, 4, 6, 2), (1, 3, 7, 5), (4, 5, 7, 6), (0, 2, 3, 1)], "metal_burnt", {4, 5, 6, 7})
-        lathe("throat", c, [(0.150, 2.10), (0.135, 2.00), (0.118, 1.86), (0.060, 1.80), (0.0, 1.80)], "dark_recess")
-        lathe("glow_ring0", c, [(0.132, 2.035), (0.120, 2.03), (0.120, 2.01), (0.130, 2.00)], "glow_engine")
-        lathe("glow_ring1", c, [(0.112, 1.93), (0.096, 1.925), (0.096, 1.90), (0.112, 1.89)], "glow_engine")
-        lathe("burner", c, [(0.088, 1.822), (0.030, 1.83)], "glow_engine")
-        lathe("plug", c, [(0.044, 1.80), (0.042, 1.93), (0.026, 2.02), (0.0, 2.07)], "metal_burnt", seg=16)
-        for i in range(4):
-            a = math.pi / 4 + i * math.pi / 2
-            box("strut", (c[0] + math.cos(a) * 0.08, c[1] + math.sin(a) * 0.08, 1.95), (0.085, 0.010, 0.05), "metal_titanium", rot=(0, 0, a), bev=0.002)
+        nozzle(s * ex, ey, 1.86)
 
         # Wing: a swept blade with a lit tip, and the airbrake let into its root.
         w0 = [(s * 0.55, 0.05, 0.86), (s * 1.02, 0.115, 1.66), (s * 1.10, 0.128, 2.02), (s * 0.98, 0.112, 1.98), (s * 0.57, 0.05, 1.72)]

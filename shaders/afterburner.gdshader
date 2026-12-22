@@ -18,6 +18,8 @@ void vertex() {
 	// Cylinder mesh: nozzle at the bottom (v = 1), tail at the top (v = 0).
 	along = 1.0 - UV.y;
 	float swell = sin(along * 34.0 - TIME * 3.0) * 0.06 * (1.0 - along);
+	// Gathers to the nozzle, so the plume leaves from inside the petals.
+	VERTEX.xz *= mix(0.68, 1.0, smoothstep(0.0, 0.16, along));
 	VERTEX.xz *= 1.0 + swell + 0.05 * sin(TIME * 47.0 + along * 9.0) * along;
 }
 
@@ -44,7 +46,7 @@ void fragment() {
 	float torn = smoothstep(along - 0.25, along + 0.35, turb + 0.25);
 	float body = pow(1.0 - along, 1.25) * torn;
 	// The first hand's breadth is clear, so the nozzle shows through.
-	body *= mix(0.35, 1.0, smoothstep(0.0, 0.10, along));
+	body *= mix(0.06, 1.0, smoothstep(0.0, 0.12, along));
 	float alpha = body * volume * (0.8 + 0.5 * turb) * intensity;
 
 	// Blending multiplies by alpha, so the colour goes in whole.

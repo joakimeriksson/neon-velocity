@@ -24,6 +24,9 @@ varying vec4 cdata;
 varying vec3 tint;
 varying vec3 lpos;
 varying vec3 box_size;
+varying vec3 lnormal;
+varying flat vec3 axis_x;
+varying flat vec3 axis_z;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -35,6 +38,9 @@ void vertex() {
 	cdata = INSTANCE_CUSTOM;
 	tint = COLOR.rgb;
 	lpos = VERTEX;
+	lnormal = NORMAL;
+	axis_x = normalize(MODEL_MATRIX[0].xyz);
+	axis_z = normalize(MODEL_MATRIX[2].xyz);
 	box_size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 }
 
@@ -53,9 +59,11 @@ void fragment() {
 		pc = wpos.xz;
 		albedo *= 0.6;
 	} else {
-		bool x_face = n.x > n.z;
-		pc = x_face ? wpos.zy : wpos.xy;
-		float side = x_face ? sign(wnormal.x) : sign(wnormal.z);
+		// The tower's own faces, not the world's: towers stand at any angle, and reading the
+		// wrong axis lit whole walls of the turned ones as if they were all corner.
+		bool x_face = abs(lnormal.x) > abs(lnormal.z);
+		pc = vec2(x_face ? lpos.z * box_size.z : lpos.x * box_size.x, wpos.y);
+		float side = x_face ? sign(lnormal.x) : sign(lnormal.z);
 		vec2 cell = floor(pc / vec2(window_w, window_h));
 		vec2 f = fract(pc / vec2(window_w, window_h));
 		// Window edges soften with distance, and far towers settle into an even glow
@@ -76,6 +84,35 @@ void fragment() {
 		float flick = 1.0;
 		if (hash(cell + seed + 9.0) > 0.94) {
 			flick = 0.4 + 0.6 * step(0.5, fract(TIME * (1.5 + r * 5.0)));
+		}
+		// Rooms: follow the eye through the glass to the back wall, a side wall, the ceiling or
+		// the floor of a box behind each window. Far off it is just the window's colour.
+		float room = 1.0 - smoothstep(0.05, 0.22, max(fw.x, fw.y));
+		if (room > 0.0 && lit > 0.5) {
+			vec3 ray = normalize(wpos - CAMERA_POSITION_WORLD);
+			vec3 d = vec3(dot(ray, x_face ? axis_z : axis_x), ray.y, max(-dot(ray, wnormal), 0.02));
+			vec3 size = vec3(window_w, window_h, 3.6);
+			vec3 o = vec3(f * size.xy, 0.0);
+			vec3 to = (mix(vec3(0.0), size, step(vec3(0.0), d)) - o) / (abs(d) + 1e-4) * sign(d + vec3(1e-6));
+			float t = min(to.x, min(to.y, to.z));
+			vec3 at = (o + d * t) / size;
+			float shade;
+			if (t == to.z) {
+				// Back wall: a picture or a doorway, and whoever is still at work.
+				shade = 0.62;
+				float px = hash(cell + seed + 21.0);
+				shade -= 0.34 * step(abs(at.x - 0.2 - px * 0.6), 0.10) * step(at.y, 0.62) * step(0.4, px);
+				shade -= 0.42 * step(at.y, 0.30) * step(abs(at.x - px), 0.28);
+			} else if (t == to.y) {
+				shade = d.y > 0.0 ? 0.75 + 1.6 * step(abs(at.x - 0.5), 0.12) : 0.30;   // strip light, carpet
+			} else {
+				shade = 0.46;
+			}
+			shade *= mix(1.15, 0.65, at.z);
+			// Some have the blinds half down.
+			float blind = step(0.55, hash(cell + seed + 33.0)) * step(0.25 + 0.5 * hash(cell + seed + 35.0), f.y);
+			shade = mix(shade, 0.42 + 0.18 * step(0.5, fract(f.y * 14.0)), blind);
+			wc *= mix(1.0, shade * 1.35, room);
 		}
 		float glow = inside * mix(lit, cdata.y * 0.78, far) * flick * (0.5 + 0.5 * hash(cell + seed + 3.0));
 		emission = wc * glow;

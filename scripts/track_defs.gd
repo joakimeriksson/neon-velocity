@@ -12,13 +12,14 @@ class_name TrackDefs
 ## artificial track lighting (poles + gantries) in `light_color`.
 
 const NIGHT_RAIN := {
-	"sky_top": Color(0.03, 0.03, 0.06), "sky_horizon": Color(0.42, 0.2, 0.1),
-	"sun_color": Color(0.55, 0.65, 0.9), "sun_energy": 0.35, "sun_rotation": Vector3(-35, 40, 0),
-	"ambient": 0.45, "fog_color": Color(0.4, 0.2, 0.12), "fog_density": 0.0035,
-	"vol_fog": 0.016, "vol_fog_albedo": Color(0.7, 0.55, 0.5), "vol_fog_emission": Color(0.3, 0.13, 0.06),
-	"rain": true, "window_lit": 1.0, "exposure": 1.0,
+	# Teal night against magenta and amber signs.
+	"sky_top": Color(0.015, 0.035, 0.055), "sky_horizon": Color(0.36, 0.13, 0.20),
+	"sun_color": Color(0.65, 0.78, 1.0), "sun_energy": 0.4, "sun_rotation": Vector3(-35, 40, 0),
+	"ambient": 0.55, "fog_color": Color(0.24, 0.15, 0.30), "fog_density": 0.0034,
+	"vol_fog": 0.010, "vol_fog_albedo": Color(0.68, 0.62, 0.62), "vol_fog_emission": Color(0.10, 0.055, 0.075),
+	"rain": true, "window_lit": 1.0, "exposure": 1.18, "contrast": 1.06, "saturation": 1.14,
 	# Overcast, the deck lit from below by the city; the moon is a glow behind it.
-	"clouds": 0.82, "cloud_lit": Color(0.5, 0.26, 0.16), "cloud_dark": Color(0.06, 0.04, 0.06), "stars": 0.7,
+	"clouds": 0.82, "cloud_lit": Color(0.36, 0.16, 0.26), "cloud_dark": Color(0.03, 0.045, 0.07), "stars": 0.7,
 	"disc_size": 0.045, "disc_energy": 1.6, "sky_curve": 0.3,
 }
 const DUSK := {

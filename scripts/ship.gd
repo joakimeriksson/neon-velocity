@@ -97,6 +97,7 @@ var controls_enabled := false
 
 # --- Race state, maintained by Race
 var ship_name := "Ship"
+var is_player_model := false ## the ship the camera follows: gets the close-up effects
 var is_player := false
 var lap := 0
 var progress := 0.0
@@ -140,6 +141,16 @@ var _hover_glow: MeshInstance3D
 var _sparks: GPUParticles3D
 var _shield_mat: ShaderMaterial
 var _shield_flare := 0.0
+## Racing in the rain: wet bodywork, and spray off the road. Set by Race before the ship enters the tree.
+var wet := false
+var _hull_meshes: Array[MeshInstance3D] = []
+var _glow_mat: StandardMaterial3D   ## engine internals of a detailed model
+var _flaps: Array[Node3D] = []      ## airbrakes, left then right
+var _flap_open := [0.0, 0.0]
+var _flame_size := 1.0              ## the detailed hulls have real nozzles, so slimmer flames
+var _vapour: Array[RibbonTrail] = []
+var _spray: GPUParticles3D
+var _haze: MeshInstance3D
 var _bank := 0.0
 var _pitch := 0.0
 var _throttle := 0.0
@@ -154,6 +165,12 @@ var _shield_mesh: MeshInstance3D
 func _ready() -> void:
 	var accent: StandardMaterial3D = $Body/Nose.material_override.duplicate()
 	accent.albedo_color = team_color
+	# A small lamp mirrored in a wet road is a blown-out disc; it is there to light things.
+	engine_light.light_specular = 0.0
+	# The plume shader draws the whole flame now; the old puffs would hide it.
+	for jet in _jets:
+		jet.emitting = false
+		jet.visible = false
 	for part in [$Body/Nose, $Body/FinL, $Body/FinR]:
 		part.material_override = accent
 	if model_path != "" and ResourceLoader.exists(model_path):
@@ -184,6 +201,7 @@ func _make_effects() -> void:
 		var ribbon := RibbonTrail.new()
 		ribbon.source = flame
 		ribbon.color = tint
+		ribbon.width = 0.075
 		add_child(ribbon)
 		_ribbons.append(ribbon)
 	respawned.connect(func():
@@ -195,6 +213,24 @@ func _make_effects() -> void:
 	_sparks = Fx.sparks()
 	_sparks.top_level = true
 	add_child(_sparks)
+	for tip in ["TipL", "TipR"]:
+		var at := body.find_child(tip, true, false) as Node3D
+		if at:
+			var vapour := RibbonTrail.new()
+			vapour.source = at
+			vapour.color = Color(0.8, 0.9, 1.0)
+			vapour.width = 0.05
+			add_child(vapour)
+			_vapour.append(vapour)
+			respawned.connect(vapour.clear)
+	if wet:
+		_spray = Fx.spray()
+		add_child(_spray)
+		_spray.position = Vector3(0, -hover_height + 0.25, 2.6)
+	if is_player_model and not OS.has_feature("web"):
+		_haze = Fx.heat_haze(Vector2(2.6, 1.5))
+		body.add_child(_haze)
+		_haze.position = Vector3(0, 0.1, 3.5)
 
 
 ## Speed classes rescale time, not the handling: every speed by `k`, every acceleration by
@@ -244,6 +280,15 @@ func _install_model(path: String) -> void:
 				if tinted is BaseMaterial3D:
 					tinted.albedo_color = team_color
 				mesh.set_surface_override_material(i, tinted)
+	_glow_mat = ShipMaterials.dress(model, 1.0 if wet else 0.0)
+	if _glow_mat:
+		_flame_size = 0.62
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			_hull_meshes.append(mesh)
+	for flap_name in ["FlapL", "FlapR"]:
+		var flap := model.find_child(flap_name, true, false) as Node3D
+		if flap:
+			_flaps.append(flap)
 	var sockets := {"EngineL": [$Body/FlameL, $Body/CoreL, $Body/JetL], "EngineR": [$Body/FlameR, $Body/CoreR, $Body/JetR]}
 	for socket_name in sockets:
 		var socket: Node3D = model.find_child(socket_name, true, false)
@@ -370,6 +415,10 @@ func _eliminate() -> void:
 		_hover_glow.visible = false
 	if _sparks:
 		_sparks.emitting = false
+	if _spray:
+		_spray.emitting = false
+	for v in _vapour:
+		v.visible = false
 	set_deferred("collision_layer", 0)
 	set_deferred("collision_mask", 0)
 	Explosion.spawn(get_parent(), global_position, 2.2)
@@ -530,19 +579,31 @@ func _update_visuals(lateral: float, delta: float) -> void:
 		# Flicker out over the last second.
 		_shield_mat.set_shader_parameter("level", 1.0 if shield_time > 1.0 else 0.35 + 0.65 * absf(sin(shield_time * 20.0)))
 		_shield_mat.set_shader_parameter("flare", _shield_flare)
+	if _flaps.size() == 2:
+		for i in 2:
+			var open := 1.0 if (airbrake_l if i == 0 else airbrake_r) else brake_in * 0.8
+			_flap_open[i] = lerpf(_flap_open[i], open, 1.0 - exp(-14.0 * delta))
+			# A little flutter in the airstream once it is up.
+			_flaps[i].rotation.x = -_flap_open[i] * (0.95 + 0.03 * sin(Time.get_ticks_msec() * 0.06 + i))
+	if not _hull_meshes.is_empty():
+		var hurt := clampf(1.0 - energy / max_energy, 0.0, 1.0)
+		for mesh in _hull_meshes:
+			mesh.set_instance_shader_parameter(&"damage", smoothstep(0.25, 1.0, hurt))
 	_update_effects()
 	_boost_vis *= exp(-1.8 * delta)
 	var glow := 0.4 + _throttle * 1.4 + _boost_vis * 1.5
 	_engine_mat.emission_energy_multiplier = glow
+	if _glow_mat:
+		_glow_mat.emission_energy_multiplier = 1.0 + glow * 2.2
 	engine_light.light_energy = glow * 1.5
 	engine_light.light_color = Color(0.3, 0.9, 1.0).lerp(Color(0.7, 0.85, 1.0), _boost_vis)
 	trail.amount_ratio = clampf(speed / max_speed, 0.05, 1.0)
 	# Afterburner: length and brightness follow throttle, boost flares it out.
 	var length := 0.6 + _throttle * 2.2 + _boost_vis * 3.0
-	var width := 0.85 + _throttle * 0.25 + _boost_vis * 0.4
+	var width := (0.85 + _throttle * 0.25 + _boost_vis * 0.4) * _flame_size
 	for flame in _flames:
 		flame.scale = Vector3(width, length, width)
-	_flame_mat.set_shader_parameter("intensity", 0.2 + _throttle * 0.5 + _boost_vis * 0.5)
+	_flame_mat.set_shader_parameter("intensity", 0.3 + _throttle * 0.7 + _boost_vis * 0.6)
 	_flame_mat.set_shader_parameter("boost", _boost_vis)
 	if OS.has_environment("AG_NO_EXHAUST"):
 		for f in _flames: f.visible = false
@@ -550,14 +611,8 @@ func _update_visuals(lateral: float, delta: float) -> void:
 		for j in _jets: j.visible = false
 		trail.visible = false
 		return
-	# Particle jet: density and reach follow throttle; boost throws it much further.
-	var jet_ratio := clampf(0.15 + _throttle * 0.85, 0.0, 1.0)
-	for jet in _jets:
-		jet.amount_ratio = jet_ratio
-		jet.lifetime = 0.12 + _throttle * 0.08 + _boost_vis * 0.12
-		jet.speed_scale = 1.0 + _boost_vis * 0.6
 	# Hot core disc at the nozzle: the part that reads from straight behind.
-	var core := 0.5 + _throttle * 0.4 + _boost_vis * 0.6
+	var core := (0.5 + _throttle * 0.4 + _boost_vis * 0.6) * _flame_size * 0.45
 	for c in _cores:
 		c.scale = Vector3.ONE * core
 		c.transparency = 0.0
@@ -570,8 +625,19 @@ func _update_effects() -> void:
 	# Trails: a hint at cruise, bright flat out, flaring on a boost and in a slipstream.
 	var trail_level := ratio * ratio * (0.25 + 0.5 * _throttle) + _boost_vis * 0.9 + draft * 0.35
 	for r in _ribbons:
-		r.level = trail_level
+		r.level = trail_level * 0.4
 		r.seconds = 0.32 + 0.3 * _boost_vis
+	# Vapour off the wingtips when the ship pulls hard.
+	var pull := clampf(absf(steer_in) * 0.7 + (0.6 if airbrake_l or airbrake_r else 0.0) - 0.35, 0.0, 1.0) * clampf(ratio * 1.6 - 0.6, 0.0, 1.0)
+	for v in _vapour:
+		v.level = lerpf(v.level, pull * 0.55, 0.12)
+		v.seconds = 0.3
+	if _spray:
+		_spray.emitting = grounded and speed > 18.0
+		_spray.amount_ratio = clampf(ratio, 0.05, 1.0)
+	if _haze:
+		_haze.visible = speed > 3.0 or _throttle > 0.1
+		(_haze.material_override as ShaderMaterial).set_shader_parameter("strength", 0.25 + 0.45 * _throttle + 0.7 * _boost_vis)
 	# The hover field lights the road under the hull, fading as the ship climbs.
 	_hover_glow.visible = ground_ray.is_colliding()
 	if _hover_glow.visible:
@@ -580,8 +646,8 @@ func _update_effects() -> void:
 		var height := global_position.distance_to(hit)
 		var fwd := -global_transform.basis.z
 		fwd = (fwd - normal * fwd.dot(normal)).normalized()
-		_hover_glow.global_transform = Transform3D(Basis(fwd.cross(normal), normal, -fwd), hit + normal * 0.09)
-		var strength := clampf(1.0 - (height - hover_height) / 5.0, 0.0, 1.0) * (0.3 + 0.25 * _throttle + 0.5 * _boost_vis)
+		_hover_glow.global_transform = Transform3D(Basis(fwd.cross(normal), normal, -fwd), hit + normal * 0.16)
+		var strength := clampf(1.0 - (height - hover_height) / 5.0, 0.0, 1.0) * (0.16 + 0.16 * _throttle + 0.4 * _boost_vis)
 		_hover_glow.transparency = 1.0 - clampf(strength, 0.0, 1.0)
 	# Sparks fly from where the hull meets the wall, back along the direction of travel.
 	_sparks.emitting = scraping and speed > 12.0

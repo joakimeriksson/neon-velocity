@@ -11,6 +11,9 @@ uniform float roughness_base = 0.35;
 uniform float metallic_base = 0.4;
 uniform float line_glow = 1.0;   // how much the painted lines emit (night) rather than just show (day)
 uniform float wet = 1.0;         // 0 = dry, 1 = rain-soaked
+uniform float wall_height = 2.5;
+uniform vec3 city_a : source_color = vec3(1.0, 0.2, 0.75);   // what the city adds to the reflections
+uniform vec3 city_b : source_color = vec3(1.0, 0.55, 0.18);
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -34,6 +37,22 @@ float grid_line(float x, float period, float half, float fw) {
 
 float band(float x, float centre, float half, float fw) {
 	return 1.0 - smoothstep(half - fw, half + fw, abs(x - centre));
+}
+
+// Rings spreading from raindrops: returns a slope across and along the road.
+vec2 ripples(vec2 p) {
+	vec2 slope = vec2(0.0);
+	for (int k = 0; k < 2; k++) {
+		vec2 q = p * (1.6 + float(k) * 0.9) + float(k) * 17.3;
+		vec2 id = floor(q);
+		float phase = hash21(id + 3.1);
+		float t = fract(TIME * (1.1 + phase * 0.6) + phase);
+		vec2 c = fract(q) - 0.5 - (vec2(hash21(id), hash21(id + 9.7)) - 0.5) * 0.4;
+		float d = length(c);
+		float ring = sin((d - t * 0.42) * 48.0) * smoothstep(0.07, 0.0, abs(d - t * 0.42)) * (1.0 - t);
+		slope += c / max(d, 0.02) * ring;
+	}
+	return slope;
 }
 
 void fragment() {
@@ -72,8 +91,52 @@ void fragment() {
 	// Standing water gathers in the low-frequency hollows.
 	float puddle = smoothstep(0.52, 0.72, vnoise(m * 0.07 + 11.0) * 0.7 + vnoise(m * 0.21) * 0.3) * wet;
 
-	ALBEDO = albedo * (1.0 - 0.35 * puddle);
-	ROUGHNESS = clamp(mix(roughness_base + (mottle - 0.5) * 0.18, 0.04, puddle * 0.85), 0.03, 1.0);
+	// A film of water everywhere in the rain, deep in the puddles.
+	float film = wet * (0.45 + 0.55 * puddle);
+	vec3 n = NORMAL;
+	vec3 mirror = vec3(0.0);
+	if (wet > 0.01 && FRONT_FACING) {
+		// The road's own axes in view space, from how the metres run across the screen.
+		vec3 px = dFdx(VERTEX);
+		vec3 py = dFdy(VERTEX);
+		vec2 mx = dFdx(m);
+		vec2 my = dFdy(m);
+		float det = mx.x * my.y - my.x * mx.y;
+		vec3 across = normalize((px * my.y - py * mx.y) * sign(det) + vec3(1e-7));
+		vec3 ahead = normalize((py * mx.x - px * my.x) * sign(det) + vec3(1e-7));
+		float near = 1.0 - smoothstep(0.02, 0.22, footprint);
+		vec2 slope = ripples(m) * 0.09 * near;
+		slope += (vec2(vnoise(m * 2.3), vnoise(m * 2.3 + 31.0)) - 0.5) * 0.05 * (1.0 - puddle * 0.7);
+		n = normalize(NORMAL + (across * slope.x + ahead * slope.y) * wet);
+		// Screen-space reflections only know what is on the screen, and the web has none, so
+		// the barriers' light tubes are traced by hand: follow the reflected ray to the wall it
+		// meets and see how high it lands.
+		vec3 r = reflect(-VIEW, n);
+		float rx = dot(r, across);
+		float ru = max(dot(r, NORMAL), 0.0);
+		float t = (half_w * sign(rx) - m.x) / (abs(rx) < 1e-3 ? 1e-3 * sign(rx + 1e-6) : rx);
+		float hit = t * ru;
+		float at = m.y + t * dot(r, ahead);
+		// The rougher and farther, the more the light smears.
+		float blur = 0.10 + t * mix(0.055, 0.012, puddle);
+		float off = (hit - wall_height * 0.95) / (0.16 + blur);
+		float low = hit / (0.22 + blur);
+		float tube = exp(-off * off) * (0.16 / (0.16 + blur) * 1.6 + 0.25);
+		float foot = exp(-low * low) * 0.3;
+		mirror = neon * (tube + foot) * 1.5;
+		// Over the wall stands the city: tall smears of sign light.
+		float col_id = floor(at / 9.0);
+		float lit = step(0.52, hash21(vec2(col_id, sign(rx) * 5.0)));
+		vec3 sign_light = mix(city_a, city_b, step(0.5, hash21(vec2(col_id, 2.0))));
+		float over = smoothstep(wall_height, wall_height * 1.8, hit) * exp(-hit * 0.045);
+		mirror += sign_light * lit * over * 0.35 * smoothstep(0.0, 0.25, fract(at / 9.0)) * smoothstep(1.0, 0.75, fract(at / 9.0));
+		float grazing = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 4.0);
+		mirror *= (0.05 + 0.95 * grazing) * film * exp(-t * 0.012);
+	}
+	NORMAL = n;
+	ALBEDO = albedo * (1.0 - 0.45 * film);
+	ROUGHNESS = clamp(mix(roughness_base + (mottle - 0.5) * 0.18, 0.05, max(puddle * 0.9 * step(0.01, wet), wet * 0.45)), 0.03, 1.0);
+	SPECULAR = mix(0.5, 0.35, wet);
 	METALLIC = clamp(metallic_base + puddle * 0.25, 0.0, 1.0);
-	EMISSION = neon * paint * line_glow * 0.4;
+	EMISSION = neon * paint * line_glow * 0.4 + mirror * line_glow;
 }

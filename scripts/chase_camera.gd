@@ -4,14 +4,15 @@ extends Camera3D
 ## (so it rolls with banked track), looks a little ahead, and widens the FOV with speed.
 
 @export var target: Ship
-@export var distance := 8.5
-@export var height := 2.8
+@export var distance := 5.6
+@export var height := 1.85
 @export var look_ahead := 10.0
 @export var follow_speed := 11.0
 @export var turn_follow := 4.0   ## how quickly the camera swings round behind a turning ship
-@export var base_fov := 75.0
-@export var speed_fov := 20.0
+@export var base_fov := 66.0
+@export var speed_fov := 16.0
 @export var shake_strength := 0.7
+@export var lean := 0.07         ## roll into a full-lock turn, radians
 
 ## CHASE is the driving view. INTRO sweeps down over the grid before the countdown.
 ## ORBIT swings out to the ship's rear quarter once the race is run, and slides the ship
@@ -21,6 +22,7 @@ enum Mode { CHASE, INTRO, ORBIT }
 var mode := Mode.CHASE
 
 var _shake := 0.0
+var _lean := 0.0
 var _mode_time := 0.0
 var _intro_length := 3.5
 
@@ -33,8 +35,9 @@ func shake(amount: float) -> void:
 func _ready() -> void:
 	# Soft fill from the camera so the followed ship's hull always reads, whatever the scene lighting.
 	var fill := OmniLight3D.new()
-	fill.light_color = Color(0.8, 0.85, 1.0)
-	fill.light_energy = 0.9
+	fill.light_color = Color(1.0, 0.95, 0.9)
+	fill.light_energy = 2.6
+	fill.light_specular = 0.2
 	fill.omni_range = 16.0
 	fill.omni_attenuation = 1.5
 	fill.shadow_enabled = false
@@ -126,7 +129,7 @@ func _physics_process(delta: float) -> void:
 	_fwd_smooth = _fwd_smooth.slerp(raw_fwd, 1.0 - exp(-turn_follow * delta)).normalized()
 	var fwd := _fwd_smooth
 	# Smooth the offset in the ship's frame, not the world position: a world-space lerp
-	# trails further behind the faster the ship goes (17 m at top speed instead of 8.5).
+	# trails further behind the faster the ship goes (twice the distance at top speed).
 	var desired_offset := -fwd * distance + up * height
 	var k := 1.0 - exp(-follow_speed * delta)
 	_offset = _offset.lerp(desired_offset, k)
@@ -145,7 +148,9 @@ func _physics_process(delta: float) -> void:
 		h_offset = randf_range(-1.0, 1.0) * _shake * shake_strength
 		v_offset = randf_range(-1.0, 1.0) * _shake * shake_strength
 		_shake *= exp(-7.0 * delta)
-	look_at(t.origin + fwd * look_ahead, up)
+	# Lean a little with the ship, so a hard turn is felt in the horizon.
+	_lean = lerpf(_lean, target.steer_in * lean, 1.0 - exp(-3.5 * delta))
+	look_at(t.origin + fwd * look_ahead, up.rotated(fwd, -_lean))
 	var s := target.speed / target.max_speed
 	fov = lerpf(fov, base_fov + speed_fov * s, minf(4.0 * delta, 1.0))
 

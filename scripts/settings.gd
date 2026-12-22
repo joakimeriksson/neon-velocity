@@ -7,7 +7,7 @@ extends Node
 signal changed(key: String)
 
 const PATH := "user://settings.cfg"
-const QUALITY := [["Performance", 0.5], ["Balanced", 0.6], ["Sharp", 0.8], ["Native", 1.0]]
+const QUALITY := [["Performance", 0.5], ["Balanced", 0.6], ["Sharp", 0.77], ["Native", 1.0]]
 const DEFAULTS := {
 	"audio/master": 1.0,
 	"audio/music": 0.8,
@@ -36,6 +36,10 @@ func _ready() -> void:
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -1.0
 	AudioServer.add_bus_effect(0, limiter)
+	# The project setting alone leaves the window on plain bilinear upscaling.
+	if not OS.has_feature("web"):
+		get_tree().root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		get_tree().root.fsr_sharpness = 0.3
 	_values = DEFAULTS.duplicate()
 	var file := ConfigFile.new()
 	if file.load(PATH) == OK:

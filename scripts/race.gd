@@ -205,6 +205,9 @@ func _apply_environment(env: Dictionary) -> void:
 	# Bloom suits the night circuits; in daylight it washes the whole frame out.
 	e.glow_bloom = env.get("glow_bloom", 0.12)
 	e.glow_intensity = env.get("glow_intensity", 1.1)
+	e.adjustment_enabled = env.has("contrast")
+	e.adjustment_contrast = env.get("contrast", 1.0)
+	e.adjustment_saturation = env.get("saturation", 1.0)
 	var sun: DirectionalLight3D = $Sun
 	sun.light_color = env.sun_color
 	sun.light_energy = env.sun_energy
@@ -216,6 +219,8 @@ func _spawn_ship(at: Transform3D, ship_name: String, color: Color, model := "", 
 	ship.team_color = color
 	ship.ship_name = ship_name
 	ship.model_path = _find_model(model)
+	ship.is_player_model = model == "player"
+	ship.wet = track.wet > 0.5
 	var audio: EngineAudio = ship.get_node("EngineAudio")
 	audio.jet_preset = engine[0]
 	audio.jet_tweaks = engine[1]

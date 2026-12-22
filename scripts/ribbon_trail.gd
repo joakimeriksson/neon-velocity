@@ -76,7 +76,8 @@ func _process(delta: float) -> void:
 		var p := head if i == _points.size() else _points[i]
 		var r := right if i == _points.size() else _rights[i]
 		var life := 0.0 if i == _points.size() else _ages[i] / seconds
-		var fade := pow(1.0 - life, 1.6)
+		# Fades in behind the nozzle, where the flame is, and out along the tail.
+		var fade := pow(1.0 - life, 1.6) * smoothstep(0.0, 0.14, life)
 		var c := Color(color.r, color.g, color.b, minf(fade * level, 0.8))
 		var w := width * (0.4 + 0.6 * (1.0 - life))
 		_mesh.surface_set_color(c)

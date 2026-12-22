@@ -2,7 +2,7 @@
 
 Installed asset mapping:
 
-- `player.glb`: Needle — ivory/red spearhead
+- `player.glb`: Needle — ivory/red spearhead (rebuilt in detail by `tools/blender/build_needle.py`; the notes below are about the other four)
 - `ai_0.glb`: Fork — yellow twin-prong
 - `ai_1.glb`: Manta — teal/ivory delta
 - `ai_2.glb`: Brute — orange heavy pods

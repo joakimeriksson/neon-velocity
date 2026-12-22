@@ -398,6 +398,10 @@ func _add_rain(camera: Node3D) -> void:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(0.75, 0.85, 1.0, 0.28)
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	# A drop right at the lens would be a slab across the picture.
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 3.0
+	mat.distance_fade_max_distance = 12.0
 	drop.material = mat
 	var rain := GPUParticles3D.new()
 	rain.name = "Rain"

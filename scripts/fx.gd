@@ -101,3 +101,74 @@ static func sparks(amount := 48) -> GPUParticles3D:
 	p.draw_pass_1 = quad
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
+
+
+## Water torn off a wet road by the hover field: fine mist, left hanging in world space.
+static func spray(amount := 90) -> GPUParticles3D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.12, 1.0])
+	ramp.colors = PackedColorArray([Color(0.75, 0.85, 1.0, 0.0), Color(0.75, 0.85, 1.0, 0.10), Color(0.6, 0.7, 0.9, 0.0)])
+	var ramp_tex := GradientTexture1D.new()
+	ramp_tex.gradient = ramp
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.25))
+	grow.add_point(Vector2(1, 1.0))
+	var grow_tex := CurveTexture.new()
+	grow_tex.curve = grow
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(1.1, 0.05, 0.8)
+	pm.direction = Vector3(0, 0.6, 1)
+	pm.spread = 24.0
+	pm.initial_velocity_min = 5.0
+	pm.initial_velocity_max = 13.0
+	pm.gravity = Vector3(0, -3.0, 0)
+	pm.damping_min = 4.0
+	pm.damping_max = 9.0
+	pm.scale_min = 0.7
+	pm.scale_max = 1.6
+	pm.scale_curve = grow_tex
+	pm.color_ramp = ramp_tex
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = soft_texture()
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var quad := QuadMesh.new()
+	# Mist that meets the road melts into it instead of being cut off.
+	mat.proximity_fade_enabled = true
+	mat.proximity_fade_distance = 0.7
+	quad.size = Vector2(1.3, 0.9)
+	quad.material = mat
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = 0.5
+	p.local_coords = false
+	p.emitting = false
+	p.process_material = pm
+	p.draw_pass_1 = quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## Shimmering air: a card across the exhaust that bends the picture behind it.
+static func heat_haze(size: Vector2) -> MeshInstance3D:
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.03
+	var tex := NoiseTexture2D.new()
+	tex.noise = noise
+	tex.seamless = true
+	tex.width = 128
+	tex.height = 128
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/heat_haze.gdshader")
+	mat.set_shader_parameter("noise", tex)
+	mat.render_priority = -1   # behind the flames, which would otherwise be painted over
+	var quad := QuadMesh.new()
+	quad.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = quad
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi

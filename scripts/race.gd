@@ -73,6 +73,10 @@ func _ready() -> void:
 		camera.far = 3200.0
 		_base_env = def.get("env", TrackDefs.NIGHT_RAIN)
 	city.build(track, camera, def.get("env", TrackDefs.NIGHT_RAIN), def.get("setting", {}), landscape)
+	var trackside := Trackside.new()
+	trackside.name = "Trackside"
+	add_child(trackside)
+	trackside.build(track, def.get("env", TrackDefs.NIGHT_RAIN), city.ground_y, landscape)
 	var grid := track.get_grid_transforms(ai_count + 1)
 	# Pole is the fastest AI; the player starts at the back.
 	for i in ai_count:

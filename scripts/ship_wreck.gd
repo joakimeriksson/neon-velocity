@@ -28,10 +28,11 @@ static func leave(ship: Ship, going: Vector3) -> ShipWreck:
 	w.spin = Vector3(randf_range(-3.5, -1.5), randf_range(-3.0, 3.0), randf_range(4.0, 8.0) * (1.0 if randf() < 0.5 else -1.0))
 	w.frame_hint = ship.frame_hint
 	var above: Node = w.get_parent()
-	while above and not above is Race:
+	# Not by the name Race: the checks in tools/ compile this without the autoloads Race needs.
+	while above and not above.get("track") is TrackBuilder:
 		above = above.get_parent()
 	if above:
-		w.track = (above as Race).track
+		w.track = above.get("track")
 	w._take(ship)
 	return w
 

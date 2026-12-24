@@ -104,6 +104,8 @@ func _wreck_step(delta: float) -> void:
 	var goal := -_fwd_smooth * 9.5 + side * 2.2 + Vector3.UP * 2.6
 	_offset = _offset.lerp(goal, 1.0 - exp(-2.4 * delta))
 	global_position = global_position.lerp(at + _offset, 1.0 - exp(-14.0 * delta))
+	if target.wreck.track:
+		global_position = target.wreck.track.keep_inside(global_position, target.wreck.frame_hint, 1.2)
 	_shake = move_toward(_shake, 0.0, delta)
 	h_offset = randf_range(-1.0, 1.0) * _shake * _shake * shake_strength
 	v_offset = randf_range(-1.0, 1.0) * _shake * _shake * shake_strength

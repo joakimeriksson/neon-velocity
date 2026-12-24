@@ -235,6 +235,25 @@ func in_tunnel(index: int) -> bool:
 	return false
 
 
+## `p`, kept on the road side of the barriers (unless that edge is open or it is far out already)
+## and under a tunnel's roof, `margin` metres clear. The tunnel shell has no collision, so loose
+## wreckage and the camera ask here.
+func keep_inside(p: Vector3, hint: int, margin: float) -> Vector3:
+	var i := get_nearest_frame_index(p, hint)
+	var q := frames[i].affine_inverse() * p
+	var half := track_width * 0.5
+	if not in_tunnel(i):
+		if is_open(i, q.x) or absf(q.x) > half + 2.0:
+			return p
+		q.x = clampf(q.x, margin - half, half - margin)
+		return frames[i] * q
+	q.x = clampf(q.x, margin - half, half - margin)
+	# The roof slopes from 4.2 m at the sides to 7 m over the middle 62%.
+	var roof := lerpf(4.2, 7.0, clampf((half - absf(q.x)) / (half * 0.38), 0.0, 1.0))
+	q.y = minf(q.y, roof - margin)
+	return frames[i] * q
+
+
 ## 0..1 progress around the lap.
 func get_progress(pos: Vector3) -> float:
 	return float(get_nearest_frame_index(pos)) / float(frames.size())

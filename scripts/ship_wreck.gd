@@ -9,6 +9,8 @@ const GRAVITY := 32.0
 
 var velocity := Vector3.ZERO
 var spin := Vector3.ZERO
+var track: TrackBuilder
+var frame_hint := -1
 var _hull: Node3D
 var _loose: Array = []      # [node, velocity, spin]
 var _sparks: GPUParticles3D
@@ -24,6 +26,12 @@ static func leave(ship: Ship, going: Vector3) -> ShipWreck:
 	w.global_transform = ship.body.global_transform.orthonormalized()
 	w.velocity = going * 0.8 + ship.global_basis.y * randf_range(5.0, 8.0)
 	w.spin = Vector3(randf_range(-3.5, -1.5), randf_range(-3.0, 3.0), randf_range(4.0, 8.0) * (1.0 if randf() < 0.5 else -1.0))
+	w.frame_hint = ship.frame_hint
+	var above: Node = w.get_parent()
+	while above and not above is Race:
+		above = above.get_parent()
+	if above:
+		w.track = (above as Race).track
 	w._take(ship)
 	return w
 
@@ -102,6 +110,16 @@ func _physics_process(delta: float) -> void:
 			spin.y = -spin.y * 1.4
 			_spray(wall.position, wall.normal)
 	global_position += velocity * delta
+	if track:
+		frame_hint = track.get_nearest_frame_index(global_position, frame_hint)
+		var kept := track.keep_inside(global_position, frame_hint, 1.7)
+		var push := kept - global_position
+		if push.length() > 0.001:
+			global_position = kept
+			var n := push.normalized()
+			if velocity.dot(n) < 0.0:
+				velocity = velocity.bounce(n) * 0.6
+				_spray(global_position - n * 1.7, n)
 	var road := _road(global_position)
 	var down := false
 	if not road.is_empty():

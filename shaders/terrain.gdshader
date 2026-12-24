@@ -35,7 +35,10 @@ void fragment() {
 	vec3 an = abs(n);
 	an /= (an.x + an.y + an.z);
 	float rt = texture(detail, wpos.zy * 0.025).r * an.x + texture(detail, wpos.xz * 0.025).r * an.y + texture(detail, wpos.xy * 0.025).r * an.z;
-	float strata = 0.5 + 0.5 * sin(wpos.y * 0.55 + rt * 7.0);
+	// Beds of uneven thickness, tilted and folded, fading out before they are finer than a pixel.
+	float bed = wpos.y + (n1 - 0.5) * 46.0 + wpos.x * 0.07;
+	float strata = texture(detail, vec2(bed * 0.0045, 0.37)).r * 0.65 + texture(detail, vec2(bed * 0.019, 0.71)).r * 0.35;
+	strata = mix(strata, 0.5, smoothstep(2.0, 14.0, fwidth(bed)));
 	float fine = texture(detail, wpos.zy * 0.06).r * an.x + texture(detail, wpos.xz * 0.06).r * an.y + texture(detail, wpos.xy * 0.06).r * an.z;
 	vec3 rock = mix(rock_a, rock_b, clamp(rt * 1.1 + strata * 0.35 - 0.25, 0.0, 1.0));
 	// Cracks and cavities: darken where the fine noise dips.

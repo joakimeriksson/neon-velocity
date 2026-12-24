@@ -116,6 +116,7 @@ var energy := 100.0
 var item := Items.NONE
 var shield_time := 0.0
 var is_eliminated := false
+var wreck: ShipWreck         ## what is left after that, for a while
 var invulnerable := false    ## takes hits (slowdown, effects) but loses no energy: attract mode
 
 var spawn_transform := Transform3D.IDENTITY
@@ -151,6 +152,7 @@ var _flame_size := 1.0              ## the detailed hulls have real nozzles, so 
 var _vapour: Array[RibbonTrail] = []
 var _spray: GPUParticles3D
 var _haze: MeshInstance3D
+var _damage_smoke: GPUParticles3D
 var _bank := 0.0
 var _pitch := 0.0
 var _throttle := 0.0
@@ -223,6 +225,9 @@ func _make_effects() -> void:
 			add_child(vapour)
 			_vapour.append(vapour)
 			respawned.connect(vapour.clear)
+	_damage_smoke = Fx.damage_smoke()
+	add_child(_damage_smoke)
+	_damage_smoke.position = Vector3(0.35, 0.42, 1.2)
 	if wet:
 		_spray = Fx.spray()
 		add_child(_spray)
@@ -405,7 +410,9 @@ func _eliminate() -> void:
 	is_eliminated = true
 	controls_enabled = false
 	item = Items.NONE
+	var going := velocity
 	velocity = Vector3.ZERO
+	wreck = ShipWreck.leave(self, going)
 	body.visible = false
 	trail.emitting = false
 	engine_light.visible = false
@@ -423,7 +430,9 @@ func _eliminate() -> void:
 		v.visible = false
 	set_deferred("collision_layer", 0)
 	set_deferred("collision_mask", 0)
-	Explosion.spawn(get_parent(), global_position, 2.2)
+	Explosion.spawn(get_parent(), global_position, 2.0, Color(1.0, 0.55, 0.15), going)
+	if _damage_smoke:
+		_damage_smoke.emitting = false
 	eliminated.emit()   # EngineAudio plays the blast
 
 
@@ -634,6 +643,10 @@ func _update_effects() -> void:
 	for v in _vapour:
 		v.level = lerpf(v.level, pull * 0.55, 0.12)
 		v.seconds = 0.3
+	# Badly hurt, the ship trails smoke.
+	var hurt := smoothstep(0.55, 0.9, 1.0 - energy / max_energy)
+	_damage_smoke.emitting = hurt > 0.02
+	_damage_smoke.amount_ratio = clampf(hurt, 0.05, 1.0)
 	if _spray:
 		_spray.emitting = grounded and speed > 18.0
 		_spray.amount_ratio = clampf(ratio, 0.05, 1.0)

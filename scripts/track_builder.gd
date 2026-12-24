@@ -60,7 +60,7 @@ var _strip_mat: StandardMaterial3D
 var _start_mat: ShaderMaterial
 var _boost_mat: ShaderMaterial
 var _pit_mat: StandardMaterial3D
-var _tunnel_mat: StandardMaterial3D
+var _tunnel_mat: ShaderMaterial
 var _start_pods: Array[StandardMaterial3D] = []
 var _start_light: OmniLight3D
 var _pad_ready_at := {}   # Area3D -> time (s) the item pad comes back
@@ -627,13 +627,18 @@ func _plan_tunnels() -> void:
 			tunnel_ranges.append([first, last])
 
 
-## Tunnels: the walls carried up and over into a faceted roof, a neon rib every 16 m and a
-## light line along each shoulder.
+## Tunnels: the walls carried up and over into a faceted roof (its ribs, lamps and running rings
+## are in shaders/tunnel.gdshader) and a light line along each shoulder.
 func _add_tunnels() -> void:
 	var n := frames.size()
 	var half := track_width * 0.5
 	# Cross-section, left to right, as (fraction of half width, height).
 	var profile := [Vector2(-1.0, wall_height), Vector2(-1.0, 4.2), Vector2(-0.62, 7.0), Vector2(0.62, 7.0), Vector2(1.0, 4.2), Vector2(1.0, wall_height)]
+	var around := [0.0]   # metres round the section to each corner of it
+	for k in profile.size() - 1:
+		around.append(around[k] + Vector2((profile[k + 1].x - profile[k].x) * half, profile[k + 1].y - profile[k].y).length())
+	_tunnel_mat.set_shader_parameter("around", around[-1])
+	_tunnel_mat.set_shader_parameter("side_wall", 4.2 - wall_height)
 	for range_ in tunnel_ranges:
 		var first_frame: int = range_[0]
 		var last_frame: int = range_[1]
@@ -644,26 +649,21 @@ func _add_tunnels() -> void:
 		for i in range(first_frame, last_frame):
 			var f0 := frames[i % n]
 			var f1 := frames[(i + 1) % n]
-			var rib: bool = (i - first_frame) % 8 == 0
+			var v0 := (i - first_frame) * step
 			for k in profile.size() - 1:
 				var a0: Vector3 = f0.origin + f0.basis.x * profile[k].x * half + f0.basis.y * profile[k].y
 				var b0: Vector3 = f0.origin + f0.basis.x * profile[k + 1].x * half + f0.basis.y * profile[k + 1].y
 				var a1: Vector3 = f1.origin + f1.basis.x * profile[k].x * half + f1.basis.y * profile[k].y
 				var b1: Vector3 = f1.origin + f1.basis.x * profile[k + 1].x * half + f1.basis.y * profile[k + 1].y
 				var normal: Vector3 = -((b0 - a0).cross(a1 - a0)).normalized()
-				_quad(shell, a0, b0, b1, a1, normal, normal, normal, normal, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN)
-				if rib:
-					# A thin lit band just inside the shell.
-					var inset := -normal * 0.06
-					var a_end: Vector3 = a0.lerp(a1, 0.3)
-					var b_end: Vector3 = b0.lerp(b1, 0.3)
-					_quad(glow, a0 + inset, b0 + inset, b_end + inset, a_end + inset, normal, normal, normal, normal, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN)
+				_quad(shell, a0, b0, b1, a1, normal, normal, normal, normal,
+					Vector2(around[k], v0), Vector2(around[k + 1], v0), Vector2(around[k + 1], v0 + step), Vector2(around[k], v0 + step))
 			# Light lines along both shoulders.
 			for side in [-1.0, 1.0]:
 				var p0: Vector3 = f0.origin + f0.basis.x * side * half * 0.98 + f0.basis.y * 4.0
 				var p1: Vector3 = f1.origin + f1.basis.x * side * half * 0.98 + f1.basis.y * 4.0
-				var q0: Vector3 = p0 + f0.basis.y * 0.25
-				var q1: Vector3 = p1 + f1.basis.y * 0.25
+				var q0: Vector3 = p0 + f0.basis.y * 0.1
+				var q1: Vector3 = p1 + f1.basis.y * 0.1
 				var inward: Vector3 = -f0.basis.x * side
 				_quad(glow, p0, q0, q1, p1, inward, inward, inward, inward, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN)
 
@@ -883,23 +883,22 @@ func _make_materials() -> void:
 	_wall_mat.set_shader_parameter("wall_height", wall_height)
 	_wall_mat.set_shader_parameter("neon", neon_color)
 	_wall_mat.set_shader_parameter("glow", line_glow)
+	_wall_mat.set_shader_parameter("wet", wet)
 
 	_strip_mat = StandardMaterial3D.new()
 	_strip_mat.albedo_color = neon_color
 	_strip_mat.emission_enabled = true
 	_strip_mat.emission = neon_color
-	_strip_mat.emission_energy_multiplier = 3.0
+	_strip_mat.emission_energy_multiplier = 1.7
 	_strip_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	_start_mat = _marking(2, Color(1.0, 0.4, 0.9), Color.WHITE, 2.2)
 	_start_mat.set_shader_parameter("cells", Vector2(roundf(track_width / 1.5), 4.0))
 	_boost_mat = _marking(0, Color(1.0, 0.5, 0.08), Color(1.0, 0.95, 0.7), 2.6)
 
-	_tunnel_mat = StandardMaterial3D.new()
-	_tunnel_mat.albedo_color = Color(0.11, 0.12, 0.16)
-	_tunnel_mat.roughness = 0.45
-	_tunnel_mat.metallic = 0.35
-	_tunnel_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_tunnel_mat = ShaderMaterial.new()
+	_tunnel_mat.shader = preload("res://shaders/tunnel.gdshader")
+	_tunnel_mat.set_shader_parameter("neon", neon_color)
 
 	_pit_mat = StandardMaterial3D.new()
 	_pit_mat.albedo_color = Color(0.2, 1.0, 0.65)

@@ -71,6 +71,23 @@ void fragment() {
 
 	vec3 albedo = base_color * (0.78 + 0.4 * mottle) * (1.0 + (grain - 0.5) * 0.16 * detail);
 	albedo *= 1.0 - 0.5 * seams * detail;
+	// Every slab has weathered its own way, some have been replaced, and the racing line is
+	// burnished by the hover fields: smears dragged along the road.
+	vec2 slab = vec2(lane, floor((m.y + lane * 2.7) / 8.0 + 0.5));
+	float tone = hash21(slab + 0.5);
+	float mid_detail = 1.0 - smoothstep(0.5, 2.5, footprint);
+	albedo *= mix(1.0, 0.72 + 0.5 * tone + 0.45 * step(0.93, tone), mid_detail);
+	float smear = vnoise(vec2(m.x * 2.6, m.y * 0.045)) * 0.6 + vnoise(vec2(m.x * 7.0, m.y * 0.11)) * 0.4;
+	float line_wear = exp(-pow(m.x / (width * 0.27), 2.0)) * smoothstep(0.35, 0.75, smear);
+	albedo *= 1.0 - 0.45 * line_wear;
+	// Expansion joints every 32 m: a steel comb across the whole road.
+	float jy = (fract(m.y / 32.0) - 0.5) * 32.0;
+	float comb = band(jy + 0.09 * sign(fract(m.x / 0.36) - 0.5), 0.0, 0.13, fw.y) * mid_detail;
+	albedo = mix(albedo, vec3(0.3, 0.31, 0.33), comb * 0.8);
+	// Drains along both sides, a grating over the dark.
+	float side_m = width * 0.5 - abs(m.x);
+	float drain = band(side_m, 1.5, 0.15, fw.x) * mid_detail;
+	albedo = mix(albedo, vec3(0.012), drain * mix(0.7, step(0.4, fract(m.y / 0.16)), detail));
 
 	// Paint.
 	float half_w = width * 0.5;
@@ -80,6 +97,9 @@ void fragment() {
 	float cy = (fract(m.y / 48.0) - 0.5) * 48.0;
 	float chev = band(cy + abs(m.x) * 0.9, 0.0, 0.1, fw.y + fw.x) * (1.0 - smoothstep(1.7, 1.9, abs(m.x)));
 	chev = max(chev, band(cy + 1.3 + abs(m.x) * 0.9, 0.0, 0.1, fw.y + fw.x) * (1.0 - smoothstep(1.7, 1.9, abs(m.x))));
+	// Marker lights set into the road by the drains; a wave runs along them with the lap.
+	float stud = band(side_m, 2.25, 0.07, fw.x) * band((fract(m.y / 6.0) - 0.5) * 6.0, 0.0, 0.16, fw.y);
+	float run = pow(1.0 - fract(m.y / 90.0 - TIME * 1.3), 5.0);
 	float paint = clamp(centre * 0.8 + edges * 0.5 + chev * 0.45, 0.0, 1.0);
 	// Paint wears: it thins where the mottle is dark.
 	paint *= 0.55 + 0.45 * smoothstep(0.25, 0.6, mottle);
@@ -138,8 +158,8 @@ void fragment() {
 	}
 	NORMAL = n;
 	ALBEDO = albedo * (1.0 - 0.45 * film);
-	ROUGHNESS = clamp(mix(roughness_base + (mottle - 0.5) * 0.18, 0.05, max(puddle * 0.9 * step(0.01, wet), wet * 0.45)), 0.03, 1.0);
+	ROUGHNESS = clamp(mix(roughness_base + (mottle - 0.5) * 0.18 - line_wear * 0.12 + (tone - 0.5) * 0.12 * mid_detail, 0.05, max(puddle * 0.9 * step(0.01, wet), wet * 0.45)), 0.03, 1.0);
 	SPECULAR = mix(0.5, 0.35, wet);
-	METALLIC = clamp(metallic_base + puddle * 0.25, 0.0, 1.0);
-	EMISSION = neon * paint * line_glow * 0.4 + mirror * line_glow;
+	METALLIC = clamp(metallic_base + puddle * 0.25 + comb * 0.4, 0.0, 1.0);
+	EMISSION = neon * paint * line_glow * 0.4 + mirror * line_glow + mix(neon, vec3(1.0), 0.35) * stud * (0.9 + 3.0 * run) * (0.4 + 0.6 * line_glow);
 }

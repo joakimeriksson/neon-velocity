@@ -182,8 +182,9 @@ func _multimesh(label: String, mesh: Mesh, xforms: Array[Transform3D], material:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if range_end > 0.0:
 		mmi.visibility_range_end = range_end
-		mmi.visibility_range_end_margin = 150.0
-		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if range_end > 200.0:
+			mmi.visibility_range_end_margin = 150.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	# Headless runs use a dummy renderer that drops multimesh transforms; keep them for
 	# tools/check_scenery.gd.
 	mmi.set_meta("xforms", xforms)
@@ -193,63 +194,140 @@ func _multimesh(label: String, mesh: Mesh, xforms: Array[Transform3D], material:
 	return mmi
 
 
+const TREE_NEAR := 160.0   ## metres to the last fully drawn tree
+
 # --- Forest ---------------------------------------------------------------------------
 
-func _pine_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sides := 7
-	var trunk := Color(0.32, 0.22, 0.15)
-	# Trunk: a thin tapered prism.
+## One foliage card: a quad from `a` (the stem end) out to `b`, `across` wide, for tree.gdshader.
+## `heart` is the middle of the crown; the normals point away from it so the tree shades as a mass.
+static func _card(st: SurfaceTool, a: Vector3, b: Vector3, across: Vector3, heart: Vector3, color: Color, kind: float, seed_value: float) -> void:
+	var corners := [a - across, a + across, b + across, b - across]
+	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	for k: int in [0, 1, 2, 0, 2, 3]:
+		st.set_color(color)
+		st.set_uv(uvs[k])
+		st.set_uv2(Vector2(kind, seed_value))
+		st.set_normal(((corners[k] as Vector3) - heart + Vector3.UP * 0.6).normalized())
+		st.add_vertex(corners[k])
+
+
+static func _trunk(st: SurfaceTool, sides: int, r0: float, r1: float, height: float, lean: Vector3, color: Color) -> void:
 	for k in sides:
 		var a0 := TAU * k / sides
 		var a1 := TAU * (k + 1) / sides
 		var p0 := Vector3(cos(a0), 0, sin(a0))
 		var p1 := Vector3(cos(a1), 0, sin(a1))
-		_tri(st, p0 * 0.35, p1 * 0.35, p1 * 0.25 + Vector3.UP * 4.0, Vector3(0, 2, 0), trunk)
-		_tri(st, p0 * 0.35, p1 * 0.25 + Vector3.UP * 4.0, p0 * 0.25 + Vector3.UP * 4.0, Vector3(0, 2, 0), trunk)
-	# Three tiers of needles, darker at the bottom.
-	var tiers := [[2.5, 3.4, 6.5], [6.0, 2.6, 5.5], [9.2, 1.7, 5.0]]
-	for t in tiers.size():
-		var y0: float = tiers[t][0]
-		var r: float = tiers[t][1]
-		var h: float = tiers[t][2]
-		var col := Color(0.05, 0.13, 0.07).lerp(Color(0.1, 0.22, 0.09), t / 2.0)
-		var apex := Vector3(0, y0 + h, 0)
-		for k in sides:
-			var a0 := TAU * (k + 0.5 * t) / sides
-			var a1 := TAU * (k + 1 + 0.5 * t) / sides
-			var b0 := Vector3(cos(a0) * r, y0, sin(a0) * r)
-			var b1 := Vector3(cos(a1) * r, y0, sin(a1) * r)
-			_tri(st, b0, b1, apex, Vector3(0, y0 + h * 0.3, 0), col)
-			_tri(st, b0, b1, Vector3(0, y0, 0), Vector3(0, y0 + 1.0, 0), col.darkened(0.3))
+		var top := Vector3.UP * height + lean
+		var quad := [[p0 * r0, p0, Vector2(float(k) / sides, 0)], [p1 * r0, p1, Vector2(float(k + 1) / sides, 0)],
+			[p1 * r1 + top, p1, Vector2(float(k + 1) / sides, 1)], [p0 * r1 + top, p0, Vector2(float(k) / sides, 1)]]
+		for c: int in [0, 1, 2, 0, 2, 3]:
+			st.set_color(color)
+			st.set_uv(quad[c][2])
+			st.set_uv2(Vector2.ZERO)
+			st.set_normal(quad[c][1])
+			st.add_vertex(quad[c][0])
+
+
+## A spruce, clothed to the ground: whorls of drooping boughs, each with its twigs hanging under it
+## like a curtain, so it is as full from the side as from above. `full` is its width, `ragged` how
+## much age and wind have taken.
+func _spruce_mesh(seed_value: int, tall: float, full: float, ragged: float, far := false) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	_trunk(st, 5, 0.2, 0.03, tall - 0.6, Vector3.ZERO, Color(0.085, 0.065, 0.052))
+	var whorls := 7 if far else 13
+	for w in whorls:
+		var u := float(w) / (whorls - 1)
+		var y := lerpf(1.1, tall - 1.1, pow(u, 0.9))
+		var reach := lerpf(3.2 * full, 0.6, pow(u, 0.9))
+		var boughs := 4 if far else (7 if w < 5 else (6 if w < 9 else 5))
+		for k in boughs:
+			if r.randf() < ragged * 0.3:
+				continue
+			var a := TAU * (k + 0.5 * (w % 2)) / boughs + r.randf_range(-0.25, 0.25)
+			var out := Vector3(cos(a), 0, sin(a))
+			var length := minf(reach * r.randf_range(1.0 - 0.3 - ragged * 0.25, 1.05), 3.35)
+			var from := Vector3(0, y + 0.2, 0)
+			var droop := length * r.randf_range(0.28, 0.5)
+			var to := out * length + Vector3(0, y - droop, 0)
+			var across := out.cross(Vector3.UP)
+			var tint := Color(0.028, 0.062, 0.04).lerp(Color(0.062, 0.115, 0.055), u * 0.5 + r.randf() * 0.5)
+			var heart := Vector3(0, y - 1.4, 0)
+			_card(st, from, to, across * length * (0.85 if far else 0.52) + Vector3.UP * r.randf_range(-0.2, 0.2), heart, tint, 1.0, r.randf())
+			if far:
+				continue
+			# The curtain of twigs under it, a little askew.
+			_card(st, from + Vector3.DOWN * 0.25, to + Vector3.DOWN * 0.2, Vector3.UP * lerpf(0.95, 0.5, u) + across * r.randf_range(-0.35, 0.35), heart, tint * 0.8, 1.0, r.randf())
+	for a: float in [0.2, 1.8]:
+		_card(st, Vector3(0, tall - 1.9, 0), Vector3(0, tall + 0.5, 0), Vector3(cos(a), 0, sin(a)) * 0.55, Vector3(0, tall - 3.0, 0), Color(0.065, 0.12, 0.055), 1.0, a)
 	return st.commit()
 
 
-func _broadleaf_mesh() -> ArrayMesh:
+## Leaf sprays all over a clump: the crowns of pines, birches and broadleaves, and bushes.
+func _clump(st: SurfaceTool, r: RandomNumberGenerator, c: Vector3, size: Vector3, cards: int, heart: Vector3, dark: Color, light: Color, far := false) -> void:
+	for _k in (ceili(cards * 0.3) if far else cards):
+		var dir := Vector3(r.randfn(), r.randfn() * 0.8, r.randfn()).normalized()
+		var p := c + dir * size * r.randf_range(0.4, 0.8)
+		var u := dir.cross(Vector3(r.randfn(), r.randfn(), r.randfn())).normalized()
+		var v := (u.cross(dir) + dir * r.randf_range(-0.5, 0.5)).normalized()
+		var half := (size.x + size.y) * 0.5 * r.randf_range(0.4, 0.55) * (1.6 if far else 1.0)
+		var lit := clampf(0.45 + dir.y * 0.45, 0.0, 1.0) * r.randf_range(0.7, 1.0)
+		_card(st, p - v * half, p + v * half, u * half, heart, dark.lerp(light, lit), 2.0, r.randf())
+
+
+## An old pine: a long bare trunk, red towards the top, under a few flat clouds of needles.
+func _tall_pine_mesh(far := false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk := Color(0.36, 0.26, 0.18)
-	var sides := 6
-	for k in sides:
-		var a0 := TAU * k / sides
-		var a1 := TAU * (k + 1) / sides
-		var p0 := Vector3(cos(a0), 0, sin(a0))
-		var p1 := Vector3(cos(a1), 0, sin(a1))
-		_tri(st, p0 * 0.4, p1 * 0.4, p1 * 0.3 + Vector3.UP * 5.0, Vector3(0, 2, 0), trunk)
-		_tri(st, p0 * 0.4, p1 * 0.3 + Vector3.UP * 5.0, p0 * 0.3 + Vector3.UP * 5.0, Vector3(0, 2, 0), trunk)
-	# Canopy: a squashed, jittered icosahedron.
-	var c := Vector3(0, 8.0, 0)
-	var ico := _icosphere(1)
-	var jitter := RandomNumberGenerator.new()
-	jitter.seed = 9
-	var scaled := PackedVector3Array()
-	for v in ico[0]:
-		scaled.append(c + Vector3(v.x * 4.2, v.y * 3.4, v.z * 4.2) * jitter.randf_range(0.85, 1.15))
-	var idx: PackedInt32Array = ico[1]
-	for k in range(0, idx.size(), 3):
-		var col := Color(0.1, 0.22, 0.06).lerp(Color(0.2, 0.32, 0.08), jitter.randf())
-		_tri(st, scaled[idx[k]], scaled[idx[k + 1]], scaled[idx[k + 2]], c, col)
+	var r := RandomNumberGenerator.new()
+	r.seed = 73
+	var lean := Vector3(0.7, 0, 0.3)
+	_trunk(st, 6, 0.27, 0.13, 13.0, lean, Color(0.12, 0.082, 0.062))
+	for c: Array in [[Vector3(0.7, 14.2, 0.3), 1.9], [Vector3(-0.9, 12.6, 0.6), 1.5], [Vector3(1.7, 12.2, -0.6), 1.5], [Vector3(0.5, 10.7, -1.4), 1.2], [Vector3(-0.6, 9.4, -0.7), 0.9]]:
+		var at: Vector3 = c[0]
+		_clump(st, r, at, Vector3(c[1], float(c[1]) * 0.55, c[1]), 12, at + Vector3.DOWN * 0.8, Color(0.03, 0.06, 0.035), Color(0.085, 0.13, 0.06), far)
+	return st.commit()
+
+
+## A birch: a thin white trunk and light, hanging foliage.
+func _birch_mesh(far := false) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := RandomNumberGenerator.new()
+	r.seed = 21
+	_trunk(st, 5, 0.17, 0.05, 11.0, Vector3(0.4, 0, -0.3), Color(0.62, 0.6, 0.56))
+	for c: Array in [[Vector3(0.4, 11.2, -0.3), 1.3], [Vector3(1.1, 9.6, 0.4), 1.4], [Vector3(-0.8, 9.0, -0.5), 1.4], [Vector3(0.3, 7.6, -1.2), 1.3], [Vector3(-0.3, 6.6, 1.0), 1.2]]:
+		var at: Vector3 = c[0]
+		_clump(st, r, at, Vector3(c[1], float(c[1]) * 1.25, c[1]), 11, Vector3(0.2, 8.0, 0), Color(0.09, 0.13, 0.035), Color(0.24, 0.3, 0.09), far)
+	return st.commit()
+
+
+## A broadleaf: a leaning trunk under a crown of several clumps of leaf sprays.
+func _broadleaf_mesh(far := false) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := RandomNumberGenerator.new()
+	r.seed = 9
+	_trunk(st, 6, 0.34, 0.14, 7.0, Vector3(0.3, 0, 0.1), Color(0.14, 0.11, 0.085))
+	for c: Array in [[Vector3(0, 8.6, 0), 2.6], [Vector3(1.8, 7.4, 0.7), 1.9], [Vector3(-1.7, 7.0, 0.9), 2.0], [Vector3(-0.5, 7.1, -1.8), 2.0], [Vector3(0.9, 9.9, -0.4), 1.7], [Vector3(0.6, 6.4, 1.9), 1.6]]:
+		_clump(st, r, c[0], Vector3.ONE * float(c[1]), 15, Vector3(0.1, 7.4, 0), Color(0.05, 0.085, 0.025), Color(0.15, 0.21, 0.06), far)
+	return st.commit()
+
+
+## What grows between the trees: a bush or two and a knee-high spruce.
+func _undergrowth_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	for c: Array in [[Vector3(0, 0.6, 0), 1.2], [Vector3(1.4, 0.45, 0.8), 0.9], [Vector3(-1.1, 0.4, 1.2), 0.8]]:
+		_clump(st, r, c[0], Vector3(c[1], float(c[1]) * 0.8, c[1]), 7, Vector3(0, -0.6, 0), Color(0.05, 0.08, 0.025), Color(0.16, 0.2, 0.06))
+	for k in 6:
+		var out := Vector3(cos(k * 1.05), 0, sin(k * 1.05))
+		var at := Vector3(-0.6, 0, -1.2)
+		_card(st, at + Vector3(0, 2.4, 0), at + out * 0.95 + Vector3(0, 0.1, 0), out.cross(Vector3.UP) * 0.6, at, Color(0.05, 0.1, 0.05), 1.0, k * 0.17)
 	return st.commit()
 
 
@@ -300,8 +378,10 @@ func _tree_material() -> ShaderMaterial:
 ## thinning out up the mountains. Chunked along the lap so the camera can cull most of them.
 func _add_forest() -> void:
 	var n := track.frames.size()
-	var pine := _pine_mesh()
-	var broad := _broadleaf_mesh()
+	# Conifers: three spruces and an old pine; the rest: a broadleaf and a birch. Which one a spot
+	# gets follows from where it is.
+	var conifers := [_spruce_mesh(41, 14.4, 1.0, 0.2), _spruce_mesh(42, 11.0, 0.95, 0.0), _spruce_mesh(43, 16.5, 0.8, 0.7), _tall_pine_mesh()]
+	var leafy := [_broadleaf_mesh(), _birch_mesh()]
 	var mask := FastNoiseLite.new()
 	mask.seed = 77
 	mask.frequency = 0.006
@@ -309,9 +389,12 @@ func _add_forest() -> void:
 	var crown := func(mesh: Mesh) -> float:
 		var box := mesh.get_aabb()
 		return maxf(maxf(-box.position.x, box.end.x), maxf(-box.position.z, box.end.z))
-	var pine_r: float = crown.call(pine)
-	var broad_r: float = crown.call(broad)
-	var chunks := {}   # chunk index -> [pine xforms, pine colors, broad xforms, broad colors]
+	var conifers_far := [_spruce_mesh(41, 14.4, 1.0, 0.2, true), _spruce_mesh(42, 11.0, 0.95, 0.0, true), _spruce_mesh(43, 16.5, 0.8, 0.7, true), _tall_pine_mesh(true)]
+	var leafy_far := [_broadleaf_mesh(true), _birch_mesh(true)]
+	var pine_r: float = (conifers + conifers_far).map(crown).max()
+	var broad_r: float = (leafy + leafy_far).map(crown).max()
+	var under: Array[Transform3D] = []
+	var chunks := {}   # [100 m cell, is broadleaf, variant] -> [xforms, colors]
 	var attempts := 60000
 	var placed := 0
 	for _a in attempts:
@@ -334,42 +417,69 @@ func _add_forest() -> void:
 			continue
 		var is_broad := _rng.randf() < (0.35 if h < land.water_level + 25.0 else 0.08)
 		var s := _rng.randf_range(0.75, 1.45)
-		if _edge_clearance(p) < (broad_r if is_broad else pine_r) * s + 2.5:
+		if _edge_clearance(p) < (broad_r if is_broad else pine_r) * s + 3.2:
 			continue
 		var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s * _rng.randf_range(0.9, 1.2), s))
 		var xform := Transform3D(basis, Vector3(p.x, h - 0.3, p.z))
 		var tint := Color(1, 1, 1).lerp(Color(_rng.randf_range(0.8, 1.1), _rng.randf_range(0.85, 1.15), _rng.randf_range(0.8, 1.0)), 0.8)
-		var chunk := i / 120
-		if not chunks.has(chunk):
-			chunks[chunk] = [[], [], [], []]
-		var slot: int = 2 if is_broad else 0
-		chunks[chunk][slot].append(xform)
-		chunks[chunk][slot + 1].append(tint)
+		var pick := absf(sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453)
+		pick -= floorf(pick)
+		var variant := (0 if pick < 0.55 else 1) if is_broad else (0 if pick < 0.36 else (1 if pick < 0.68 else (2 if pick < 0.86 else 3)))
+		var key := [Vector2i(floori(p.x / 100.0), floori(p.z / 100.0)), is_broad, variant]
+		if not chunks.has(key):
+			chunks[key] = [[], []]
+		chunks[key][0].append(xform)
+		chunks[key][1].append(tint)
+		# Bushes at the foot of the trees near the road, where they can be seen.
+		if dist < 90.0 and pick * 7.0 - floorf(pick * 7.0) < 0.7:
+			var turn := pick * TAU
+			var q := p + Vector3(cos(turn), 0, sin(turn)) * 2.6 * s
+			if _edge_clearance(q) > 6.5:
+				under.append(Transform3D(Basis(Vector3.UP, turn * 3.0).scaled(Vector3.ONE * (0.7 + 0.7 * pick)), Vector3(q.x, _ground(q) - 0.15, q.z)))
 		placed += 1
 		if placed >= 7000:
 			break
 	var mat := _tree_material()
-	for chunk in chunks:
-		var c: Array = chunks[chunk]
-		for slot in [0, 2]:
-			if c[slot].is_empty():
-				continue
-			var typed: Array[Transform3D] = []
-			typed.assign(c[slot])
-			_multimesh("Pines" if slot == 0 else "Broadleaf", pine if slot == 0 else broad, typed, mat, c[slot + 1], true, 1600.0)
+	for key: Array in chunks:
+		var typed: Array[Transform3D] = []
+		typed.assign(chunks[key][0])
+		var label := "Broadleaf" if key[1] else "Pines"
+		_multimesh(label, (leafy if key[1] else conifers)[key[2]], typed, mat, chunks[key][1], true, TREE_NEAR)
+		# The same trees from far off, with a fifth of the branches.
+		var distant := _multimesh(label + "Far", (leafy_far if key[1] else conifers_far)[key[2]], typed, mat, chunks[key][1], false, 1600.0)
+		distant.visibility_range_begin = TREE_NEAR
+	# Undergrowth in patches along the lap, drawn only close by.
+	var patches := {}
+	for x in under:
+		var cell := Vector2i(floori(x.origin.x / 120.0), floori(x.origin.z / 120.0))
+		if not patches.has(cell):
+			patches[cell] = []
+		patches[cell].append(x)
+	var bush := _undergrowth_mesh()
+	for cell in patches:
+		var typed: Array[Transform3D] = []
+		typed.assign(patches[cell])
+		_multimesh("Undergrowth", bush, typed, mat, [], false, 380.0)
 
 
 # --- Rock -----------------------------------------------------------------------------
 
 func _rock_mesh(seed_value: int, stretch := Vector3.ONE) -> ArrayMesh:
-	var ico := _icosphere(1)
+	# Broad facets split by ledges: a coarse shape, then steps cut into it. Never more than a
+	# third out from the sphere: _add_rocks counts on that to keep them off the road.
+	var ico := _icosphere(3)
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.frequency = 0.9
+	var cells := FastNoiseLite.new()
+	cells.seed = seed_value + 50
+	cells.noise_type = FastNoiseLite.TYPE_CELLULAR
+	cells.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	cells.frequency = 1.5
 	var verts: PackedVector3Array = ico[0]
 	var shaped := PackedVector3Array()
 	for v in verts:
-		var k := 1.0 + 0.32 * noise.get_noise_3dv(v * 1.3)
+		var k := 0.98 + clampf(0.26 * noise.get_noise_3dv(v * 1.3) + 0.11 * cells.get_noise_3dv(v) + 0.09 * noise.get_noise_3dv(v * 5.0), -0.34, 0.32)
 		shaped.append(Vector3(v.x * stretch.x, v.y * stretch.y, v.z * stretch.z) * k)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

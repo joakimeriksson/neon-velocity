@@ -91,6 +91,26 @@ func _intro_step() -> void:
 	fov = lerpf(52.0, base_fov, u)
 
 
+## Out of the race: stay with the wreck, low and a little to one side, falling back as it burns.
+func _wreck_step(delta: float) -> void:
+	if not is_instance_valid(target.wreck):
+		return
+	var at := target.wreck.global_position
+	var going := target.wreck.velocity
+	going.y = 0.0
+	if going.length() > 8.0:
+		_fwd_smooth = _fwd_smooth.slerp(going.normalized(), 1.0 - exp(-1.6 * delta)).normalized()
+	var side := _fwd_smooth.cross(Vector3.UP).normalized()
+	var goal := -_fwd_smooth * 9.5 + side * 2.2 + Vector3.UP * 2.6
+	_offset = _offset.lerp(goal, 1.0 - exp(-2.4 * delta))
+	global_position = global_position.lerp(at + _offset, 1.0 - exp(-14.0 * delta))
+	_shake = move_toward(_shake, 0.0, delta)
+	h_offset = randf_range(-1.0, 1.0) * _shake * _shake * shake_strength
+	v_offset = randf_range(-1.0, 1.0) * _shake * _shake * shake_strength
+	look_at(at + Vector3.UP * 0.8, Vector3.UP)
+	fov = lerpf(fov, 62.0, minf(3.0 * delta, 1.0))
+
+
 func _orbit_step(delta: float) -> void:
 	var t := target.global_transform
 	var up := t.basis.y
@@ -118,6 +138,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if mode == Mode.ORBIT:
 		_orbit_step(delta)
+		return
+	if target.is_eliminated:
+		_wreck_step(delta)
 		return
 	var t := target.global_transform
 	var up := t.basis.y

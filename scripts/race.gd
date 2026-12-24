@@ -216,6 +216,7 @@ func _apply_environment(env: Dictionary) -> void:
 	sun.light_color = env.sun_color
 	sun.light_energy = env.sun_energy
 	sun.rotation_degrees = env.sun_rotation
+	FireCard.set_sky(sun, env.sky_horizon)
 
 
 func _spawn_ship(at: Transform3D, ship_name: String, color: Color, model := "", engine: Array = ["Racer", {}]) -> Ship:

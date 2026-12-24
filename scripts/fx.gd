@@ -64,7 +64,8 @@ static func ring(parent: Node, at: Transform3D, color: Color, size := 6.0, secon
 
 
 ## Sparks thrown off a wall: off until `emitting` is set, emits in world space.
-static func sparks(amount := 48) -> GPUParticles3D:
+## `streaks` draws them as lines along their flight, for blasts and wrecks.
+static func sparks(amount := 48, streaks := false) -> GPUParticles3D:
 	var ramp := Gradient.new()
 	ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.7, 1.0])
 	ramp.colors = PackedColorArray([Color(1, 1, 0.85, 1), Color(1, 0.8, 0.3, 1), Color(1, 0.35, 0.05, 0.7), Color(0.6, 0.1, 0.0, 0.0)])
@@ -90,9 +91,14 @@ static func sparks(amount := 48) -> GPUParticles3D:
 	mat.albedo_color = Color(2.5, 2.0, 1.4)
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.22, 0.22)
+	quad.size = Vector2(0.045, 0.7) if streaks else Vector2(0.22, 0.22)
 	quad.material = mat
 	var p := GPUParticles3D.new()
+	if streaks:
+		pm.particle_flag_align_y = true
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		p.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 	p.amount = amount
 	p.lifetime = 0.55
 	p.local_coords = false
@@ -172,3 +178,49 @@ static func heat_haze(size: Vector2) -> MeshInstance3D:
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
+
+
+## Smoke torn back from a badly damaged hull, glowing where it leaves it.
+static func damage_smoke(amount := 46) -> GPUParticles3D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.08, 0.25, 1.0])
+	ramp.colors = PackedColorArray([Color(0.03, 0.03, 0.035, 0.0), Color(0.035, 0.034, 0.04, 0.3), Color(0.06, 0.06, 0.07, 0.38), Color(0.1, 0.1, 0.12, 0.0)])
+	var ramp_tex := GradientTexture1D.new()
+	ramp_tex.gradient = ramp
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.16))
+	grow.add_point(Vector2(1, 1.0))
+	var grow_tex := CurveTexture.new()
+	grow_tex.curve = grow
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.5, 0.08, 0.4)
+	pm.direction = Vector3(0, 0.5, 1)
+	pm.spread = 18.0
+	# Carried along at most of the ship's speed, or at 350 km/h it would be gone in a frame.
+	pm.inherit_velocity_ratio = 0.86
+	pm.initial_velocity_min = 1.0
+	pm.initial_velocity_max = 4.0
+	pm.gravity = Vector3(0, 3.0, 0)
+	pm.scale_min = 0.8
+	pm.scale_max = 1.7
+	pm.scale_curve = grow_tex
+	pm.color_ramp = ramp_tex
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = soft_texture()
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.1, 1.1)
+	quad.material = mat
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = 0.6
+	p.local_coords = false
+	p.emitting = false
+	p.process_material = pm
+	p.draw_pass_1 = quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p

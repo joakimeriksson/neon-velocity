@@ -23,6 +23,7 @@ var speed := 150.0      ## m/s along the track
 
 var _age := 0.0
 var _mesh: MeshInstance3D
+var _core: StandardMaterial3D   ## the lit part
 var _voice: AudioStreamPlayer3D
 var _voice_pb   # SoundGeneratorPlayback
 var _voice_check := 0.0
@@ -30,24 +31,11 @@ var _voice_check := 0.0
 
 func _ready() -> void:
 	var color: Color = COLOR[kind]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	# Mines stay under the bloom threshold so they read as yellow orbs, not white glare.
-	mat.emission_energy_multiplier = 1.3 if kind == Kind.MINE else 4.0
 	_mesh = MeshInstance3D.new()
 	if kind == Kind.MINE:
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.5
-		sphere.height = 1.0
-		_mesh.mesh = sphere
+		_build_mine(color)
 	else:
-		var capsule := CapsuleMesh.new()
-		capsule.radius = 0.22
-		capsule.height = 1.8
-		_mesh.mesh = capsule
-		_mesh.rotation.x = PI / 2.0   # lie along the direction of travel (-Z)
+		_build_missile(color)
 		var light := OmniLight3D.new()
 		light.light_color = color
 		light.light_energy = 3.0
@@ -62,10 +50,77 @@ func _ready() -> void:
 		ribbon.seconds = 0.5
 		ribbon.level = 1.0
 		add_child(ribbon)
-	_mesh.material_override = mat
-	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
 	_place()
+
+
+## A dark machined body with a lit collar in the weapon's colour, and four swept fins.
+func _build_missile(color: Color) -> void:
+	_part(_tube(0.17, 0.17, 1.25), Vector3(0, 0, 0.1), Vector3(PI / 2.0, 0, 0), _metal())
+	_part(_tube(0.17, 0.015, 0.5), Vector3(0, 0, -0.77), Vector3(-PI / 2.0, 0, 0), _metal())
+	_part(_tube(0.13, 0.19, 0.2), Vector3(0, 0, 0.8), Vector3(-PI / 2.0, 0, 0), _metal())
+	_core = _lit(color, 2.2)
+	_part(_tube(0.182, 0.182, 0.09), Vector3(0, 0, -0.42), Vector3(PI / 2.0, 0, 0), _core)
+	for k in 4:
+		var fin := PrismMesh.new()
+		fin.size = Vector3(0.5, 0.3, 0.025)
+		fin.left_to_right = 1.0
+		var holder := Node3D.new()
+		holder.rotation.z = TAU * k / 4.0 + PI / 4.0
+		_mesh.add_child(holder)
+		_part(fin, Vector3(0, 0.3, 0.5), Vector3(0, -PI / 2.0, 0), _metal(), holder)
+
+
+## A mine: a ribbed disc with six prongs round a lit core that blinks.
+func _build_mine(color: Color) -> void:
+	_part(_tube(0.62, 0.46, 0.2), Vector3(0, -0.1, 0), Vector3.ZERO, _metal())
+	_part(_tube(0.46, 0.62, 0.2), Vector3(0, 0.1, 0), Vector3.ZERO, _metal())
+	_core = _lit(color, 1.3)
+	_part(_tube(0.635, 0.635, 0.05), Vector3.ZERO, Vector3.ZERO, _core)
+	var dome := SphereMesh.new()
+	dome.radius = 0.27
+	dome.height = 0.54
+	_part(dome, Vector3(0, 0.18, 0), Vector3.ZERO, _core)
+	for k in 6:
+		var a := TAU * k / 6.0
+		_part(_tube(0.07, 0.012, 0.42), Vector3(cos(a), 0, sin(a)) * 0.8, Vector3(0, -a, -PI / 2.0), _metal())
+
+
+func _part(mesh: Mesh, at: Vector3, turn: Vector3, mat: Material, under: Node3D = _mesh) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.position = at
+	m.rotation = turn
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	under.add_child(m)
+
+
+static func _tube(bottom: float, top: float, height: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.bottom_radius = bottom
+	c.top_radius = top
+	c.height = height
+	c.radial_segments = 12
+	c.rings = 1
+	return c
+
+
+static func _metal() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.2, 0.21, 0.23)
+	m.metallic = 0.6
+	m.roughness = 0.45
+	return m
+
+
+static func _lit(color: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = energy
+	return m
 
 
 func _physics_process(delta: float) -> void:
@@ -78,8 +133,8 @@ func _physics_process(delta: float) -> void:
 
 	_update_voice(delta)
 	if kind == Kind.MINE:
-		var pulse := 0.8 + 0.2 * sin(_age * 9.0)
-		_mesh.scale = Vector3.ONE * pulse
+		_mesh.rotation.y = _age * 1.4
+		_core.emission_energy_multiplier = 0.7 + 1.3 * pow(0.5 + 0.5 * sin(_age * 9.0), 4.0)
 	else:
 		s += speed * delta / race.track.step
 		if kind == Kind.MISSILE and is_instance_valid(target) and not target.is_eliminated:
@@ -172,12 +227,18 @@ func _make_trail(color: Color) -> GPUParticles3D:
 	pm.gravity = Vector3.ZERO
 	pm.scale_min = 0.4
 	pm.scale_max = 0.8
-	pm.color = Color(color, 0.6)
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+	fade.colors = PackedColorArray([Color(1.0, 0.95, 0.8, 0.9), Color(color, 0.6), Color(color.darkened(0.5), 0.0)])
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	pm.color_ramp = ramp
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = Fx.soft_texture()
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.6, 0.6)

@@ -144,7 +144,8 @@ var _shield_mat: ShaderMaterial
 var _shield_flare := 0.0
 ## Racing in the rain: wet bodywork, and spray off the road. Set by Race before the ship enters the tree.
 var wet := false
-var _hull_meshes: Array[MeshInstance3D] = []
+var _paints := {}                   ## this ship's own hull materials, by role
+var _surfaces: ShipSurfaces         ## rudders, flaps, nozzles: whatever the model can move
 var _glow_mat: StandardMaterial3D   ## engine internals of a detailed model
 var _flaps: Array[Node3D] = []      ## airbrakes, left then right
 var _flap_open := [0.0, 0.0]
@@ -285,11 +286,9 @@ func _install_model(path: String) -> void:
 				if tinted is BaseMaterial3D:
 					tinted.albedo_color = team_color
 				mesh.set_surface_override_material(i, tinted)
-	_glow_mat = ShipMaterials.dress(model, 1.0 if wet else 0.0)
+	_glow_mat = ShipMaterials.dress(model, 1.0 if wet else 0.0, _paints)
 	if _glow_mat:
 		_flame_size = 0.62
-		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-			_hull_meshes.append(mesh)
 	for flap_name in ["FlapL", "FlapR"]:
 		var flap := model.find_child(flap_name, true, false) as Node3D
 		if flap:
@@ -304,6 +303,7 @@ func _install_model(path: String) -> void:
 				var keep_basis: Basis = node.transform.basis
 				node.position = body.to_local(socket.global_position)
 				node.transform.basis = keep_basis
+	_surfaces = ShipSurfaces.new(model, body, [sockets["EngineL"], sockets["EngineR"]])
 	var head: Node3D = model.find_child("Headlight", true, false)
 	if head:
 		$Headlight.position = to_local(head.global_position)
@@ -596,10 +596,13 @@ func _update_visuals(lateral: float, delta: float) -> void:
 			_flap_open[i] = lerpf(_flap_open[i], open, 1.0 - exp(-14.0 * delta))
 			# A little flutter in the airstream once it is up.
 			_flaps[i].rotation.x = -_flap_open[i] * (0.95 + 0.03 * sin(Time.get_ticks_msec() * 0.06 + i))
-	if not _hull_meshes.is_empty():
+	if _surfaces and not _surfaces.is_empty():
+		var climb := clampf(-_pitch * 1.6, -0.6, 0.6) if not grounded else 0.0
+		_surfaces.update(delta, steer_in, float(airbrake_l) - float(airbrake_r), brake_in, climb, _throttle, _boost_vis, controls_enabled)
+	if not _paints.is_empty():
 		var hurt := clampf(1.0 - energy / max_energy, 0.0, 1.0)
-		for mesh in _hull_meshes:
-			mesh.set_instance_shader_parameter(&"damage", smoothstep(0.25, 1.0, hurt))
+		for mat: ShaderMaterial in _paints.values():
+			mat.set_shader_parameter("damage", smoothstep(0.25, 1.0, hurt))
 	_update_effects()
 	_boost_vis *= exp(-1.8 * delta)
 	var glow := 0.4 + _throttle * 1.4 + _boost_vis * 1.5

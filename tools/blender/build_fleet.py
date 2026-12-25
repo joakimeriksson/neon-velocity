@@ -97,10 +97,18 @@ def fork():
             box("bridge", (s * 0.42, 0.05, z), (0.26, h, 0.26), "hull_graphite", bev=0.015)
             box("bridge_cap", (s * 0.42, 0.05 + h / 2 + 0.008, z), (0.18, 0.016, 0.16), "metal_titanium")
         pipe("cable", [(s * 0.30, 0.16, 0.55), (s * 0.42, 0.19, 0.66), (s * 0.50, 0.15, 0.80)], 0.016, "metal_brass")
-        nozzle(s * ex, 0.06, 1.84, 1.18)
+        nozzle(s * ex, 0.06, 1.84, 1.18, group="Nozzle" + side)
         # Upright fin on the outer shoulder.
-        slab("fin", [(s * 0.90, 0.24, 0.95), (s * 1.02, 0.52, 1.62), (s * 1.035, 0.55, 1.86), (s * 0.92, 0.25, 1.72)], 0.05, 0.022, "hull_primary")
-        pipe("fin_light", [(s * 1.024, 0.525, 1.64), (s * 1.038, 0.555, 1.85)], 0.011, "glow_red" if s < 0 else "glow_light", seg=6)
+        slab("fin", [(s * 0.90, 0.24, 0.95), (s * 1.02, 0.52, 1.62), (s * 1.028, 0.536, 1.71), (s * 0.912, 0.245, 1.45)], 0.05, 0.022, "hull_primary")
+        surface("Rudder" + side, [(s * 0.917, 0.265, 1.485), (s * 1.029, 0.538, 1.735), (s * 1.046, 0.572, 2.02), (s * 0.932, 0.29, 1.82)],
+                0.036, 0.020, "hull_secondary", skin="hull_primary", light="glow_red")
+        # A stub wing outboard of the engine, with a flap; a small foreplane on the prong.
+        slab("stub", [(s * 0.96, 0.02, 0.72), (s * 1.18, 0.03, 1.18), (s * 1.20, 0.03, 1.36), (s * 0.96, 0.02, 1.28)], 0.06, 0.034, "hull_graphite")
+        surface("Elevon" + side, [(s * 0.965, 0.02, 1.315), (s * 1.20, 0.03, 1.395), (s * 1.225, 0.03, 1.74), (s * 0.965, 0.02, 1.70)],
+                0.046, 0.028, "hull_graphite", skin="hull_primary", light="glow_edge")
+        surface("Canard" + side, [(s * 0.82, 0.0, -1.64), (s * 1.06, 0.01, -1.36), (s * 1.08, 0.01, -1.18), (s * 0.86, 0.0, -1.24)],
+                0.034, 0.018, "hull_secondary", hinge=((s * 0.84, 0.0, -1.46), (s * 1.07, 0.01, -1.28)))
+        pipe("fin_light", [(s * 1.024, 0.525, 1.64), (s * 1.030, 0.540, 1.71)], 0.011, "glow_red" if s < 0 else "glow_light", seg=6)
         g, o = airbrake(side, s * ex, 0.352, 1.0, 0.30, 0.26, mat="hull_primary")
         origins[g] = o
         skid(s * ex, -0.22, 0.2, 1.8)
@@ -177,13 +185,19 @@ def manta():
         pod = Surf([(0.80, oct_ring(0.14, 0.07, 0.04)), (1.20, oct_ring(0.21, 0.125, 0.05)), (1.76, oct_ring(0.20, 0.120, 0.05))], x=0.46, mirror=s < 0)
         pod.skin("pod", "hull_graphite", 10)
         pod.plate("pod_band", 1.56, 1.72, 0, 9.999, "metal_titanium", h=0.016)
-        nozzle(s * 0.46, 0.05, 1.74, 1.22, 0.62)
+        nozzle(s * 0.46, 0.05, 1.74, 1.22, 0.62, group="Nozzle" + side)
         # Winglets turned down at the tips, and a low blade beside each engine.
         slab("winglet", [(s * 1.06, -0.06, 0.62), (s * 1.17, -0.22, 1.30), (s * 1.175, -0.235, 1.62), (s * 1.08, -0.07, 1.48)], 0.05, 0.02, "hull_secondary")
         pipe("tip_light", [(s * 1.172, -0.225, 1.32), (s * 1.178, -0.238, 1.60)], 0.011, "glow_red" if s < 0 else "glow_light", seg=6)
-        slab("blade", [(s * 0.66, 0.16, 0.92), (s * 0.80, 0.42, 1.56), (s * 0.81, 0.44, 1.80), (s * 0.69, 0.14, 1.62)], 0.045, 0.018, "hull_primary")
-        slab("blade_skin", [(s * 0.722, 0.225, 1.14), (s * 0.795, 0.365, 1.52), (s * 0.80, 0.375, 1.70), (s * 0.735, 0.22, 1.56)], 0.056, 0.036, "hull_secondary", bev=0.005)
-        pipe("blade_light", [(s * 0.802, 0.424, 1.58), (s * 0.812, 0.444, 1.79)], 0.011, "glow_red", seg=6)
+        slab("blade", [(s * 0.66, 0.16, 0.92), (s * 0.80, 0.42, 1.56), (s * 0.805, 0.43, 1.64), (s * 0.68, 0.15, 1.38)], 0.045, 0.018, "hull_primary")
+        surface("Rudder" + side, [(s * 0.695, 0.19, 1.43), (s * 0.806, 0.432, 1.665), (s * 0.822, 0.465, 1.97), (s * 0.712, 0.215, 1.76)],
+                0.034, 0.020, "hull_primary", skin="hull_secondary", light="glow_red")
+        surface("Elevon" + side, [(s * 0.74, 0.0, 1.715), (s * 1.05, -0.065, 1.475), (s * 1.075, -0.070, 1.83), (s * 0.77, 0.0, 2.03)],
+                0.050, 0.030, "hull_graphite", skin="hull_secondary", light="glow_edge")
+        surface("Canard" + side, [(s * 0.18, 0.0, -2.00), (s * 0.50, 0.0, -1.70), (s * 0.52, 0.0, -1.52), (s * 0.24, 0.0, -1.62)],
+                0.034, 0.016, "hull_secondary", hinge=((s * 0.21, 0.0, -1.83), (s * 0.51, 0.0, -1.61)))
+        slab("blade_skin", [(s * 0.722, 0.225, 1.14), (s * 0.795, 0.365, 1.52), (s * 0.796, 0.37, 1.58), (s * 0.727, 0.222, 1.38)], 0.056, 0.036, "hull_secondary", bev=0.005)
+        pipe("blade_light", [(s * 0.802, 0.424, 1.58), (s * 0.807, 0.434, 1.64)], 0.011, "glow_red", seg=6)
         g, o = airbrake(side, s * 0.27, 0.300, 0.72, 0.18, 0.28, s * -0.20)
         origins[g] = o
         skid(s * 0.36, -0.20, 0.2, 1.6)
@@ -257,9 +271,17 @@ def brute():
         for k in range(3):
             pipe("hose", [(s * 0.29, 0.16 - k * 0.05, -0.55 + k * 0.05), (s * 0.345, 0.19 - k * 0.05, -0.35), (s * 0.345, 0.19 - k * 0.05, 0.55), (s * 0.29, 0.16 - k * 0.05, 0.75)],
                  0.016, ("metal_brass", "metal_titanium", "metal_burnt")[k])
-        nozzle(s * ex, 0.05, 1.84, 1.62)
-        slab("fin", [(s * 0.98, 0.33, 0.86), (s * 1.02, 0.54, 1.38), (s * 1.025, 0.555, 1.66), (s * 0.985, 0.33, 1.58)], 0.06, 0.035, "hull_secondary")
-        pipe("fin_light", [(s * 1.022, 0.545, 1.40), (s * 1.026, 0.56, 1.65)], 0.012, "glow_red", seg=6)
+        nozzle(s * ex, 0.05, 1.84, 1.62, group="Nozzle" + side)
+        slab("fin", [(s * 0.98, 0.33, 0.86), (s * 1.02, 0.54, 1.38), (s * 1.022, 0.548, 1.46), (s * 0.982, 0.33, 1.28)], 0.06, 0.035, "hull_secondary")
+        surface("Rudder" + side, [(s * 0.985, 0.35, 1.315), (s * 1.023, 0.55, 1.49), (s * 1.031, 0.575, 1.82), (s * 0.991, 0.365, 1.70)],
+                0.046, 0.032, "hull_secondary", skin="hull_primary", light="glow_red")
+        # Steering vanes on the flanks, fore and aft.
+        slab("stub", [(s * 1.08, 0.0, 0.66), (s * 1.26, 0.0, 0.98), (s * 1.27, 0.0, 1.14), (s * 1.08, 0.0, 1.10)], 0.08, 0.055, "hull_graphite")
+        surface("Elevon" + side, [(s * 1.085, 0.0, 1.135), (s * 1.27, 0.0, 1.175), (s * 1.285, 0.0, 1.58), (s * 1.095, 0.0, 1.56)],
+                0.060, 0.040, "hull_graphite", skin="hull_primary", light="glow_edge")
+        surface("Canard" + side, [(s * 1.05, 0.03, -1.44), (s * 1.24, 0.03, -1.26), (s * 1.25, 0.03, -1.00), (s * 1.06, 0.03, -0.98)],
+                0.050, 0.034, "hull_secondary", hinge=((s * 1.06, 0.03, -1.26), (s * 1.25, 0.03, -1.16)))
+        pipe("fin_light", [(s * 1.022, 0.545, 1.40), (s * 1.024, 0.552, 1.46)], 0.012, "glow_red", seg=6)
         g, o = airbrake(side, s * ex, 0.432, 1.0, 0.42, 0.30, mat="hull_primary")
         origins[g] = o
         skid(s * ex, -0.30, 0.0, 2.4)
@@ -332,13 +354,20 @@ def wraith():
         louvres(out, 0.55, 0.0, 8, 0.17)
         text(f"onum{side}", "05", out, 0.27, 0, 0.12, "decal_light", font=FONT, h=0.030)
         text(f"oarrow{side}", ">>", out, -1.42, 0, 0.07, "decal_dark", turn=math.pi / 2, font=FONT, h=0.018)
-        nozzle(s * ex, 0.04, 1.48, 0.86)
+        nozzle(s * ex, 0.04, 1.48, 0.86, group="Nozzle" + side)
         # Reverse-swept tail blades off the spine, and a keel on each outrigger.
-        slab("tail", [(s * 0.17, 0.20, 0.90), (s * 0.40, 0.58, 1.72), (s * 0.43, 0.64, 2.08), (s * 0.37, 0.52, 1.92), (s * 0.18, 0.20, 1.55)], 0.05, 0.018, "hull_primary")
+        slab("tail", [(s * 0.17, 0.20, 0.90), (s * 0.40, 0.58, 1.72), (s * 0.415, 0.605, 1.84), (s * 0.18, 0.20, 1.32)], 0.05, 0.018, "hull_primary")
+        surface("Rudder" + side, [(s * 0.202, 0.24, 1.395), (s * 0.416, 0.607, 1.87), (s * 0.446, 0.662, 2.20), (s * 0.228, 0.28, 1.76)],
+                0.034, 0.018, "hull_primary", skin="hull_secondary", light="glow_red")
+        slab("stub", [(s * 1.05, 0.03, 0.52), (s * 1.23, 0.03, 0.92), (s * 1.24, 0.03, 1.06), (s * 1.05, 0.03, 0.97)], 0.05, 0.030, "hull_graphite")
+        surface("Elevon" + side, [(s * 1.055, 0.03, 1.005), (s * 1.24, 0.03, 1.095), (s * 1.265, 0.03, 1.46), (s * 1.06, 0.03, 1.40)],
+                0.040, 0.026, "hull_graphite", skin="hull_primary", light="glow_edge")
+        surface("Canard" + side, [(s * 0.12, 0.06, -1.38), (s * 0.41, 0.07, -1.08), (s * 0.43, 0.07, -0.92), (s * 0.16, 0.06, -1.03)],
+                0.030, 0.014, "hull_primary", hinge=((s * 0.14, 0.06, -1.21), (s * 0.42, 0.07, -1.01)))
         for q in (-1, 1):
             off = Vector((s * 0.026 * q, -0.016 * q, 0))
-            slab("tail_skin", [Vector(p) + off for p in ((s * 0.215, 0.27, 1.16), (s * 0.335, 0.47, 1.60), (s * 0.35, 0.49, 1.80), (s * 0.235, 0.29, 1.52))], 0.010, 0.006, "hull_secondary", bev=0.006)
-        pipe("tail_light", [(s * 0.404, 0.588, 1.76), (s * 0.432, 0.642, 2.07)], 0.011, "glow_red", seg=6)
+            slab("tail_skin", [Vector(p) + off for p in ((s * 0.215, 0.27, 1.16), (s * 0.335, 0.47, 1.60), (s * 0.342, 0.48, 1.67), (s * 0.228, 0.285, 1.30))], 0.010, 0.006, "hull_secondary", bev=0.006)
+        pipe("tail_light", [(s * 0.404, 0.588, 1.76), (s * 0.416, 0.607, 1.84)], 0.011, "glow_red", seg=6)
         slab("keel", [(s * 1.00, -0.08, 0.30), (s * 1.07, -0.25, 0.95), (s * 1.075, -0.26, 1.25), (s * 1.01, -0.08, 1.15)], 0.04, 0.018, "hull_secondary")
         pipe("keel_light", [(s * 1.072, -0.255, 0.97), (s * 1.077, -0.265, 1.23)], 0.010, "glow_red" if s < 0 else "glow_light", seg=6)
         g, o = airbrake(side, s * ex, 0.222, 0.74, 0.20, 0.28)

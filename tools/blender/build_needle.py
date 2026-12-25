@@ -4,7 +4,7 @@ models/ships/antigravity-reference/reference/racer-concepts.png).
     blender -b --python tools/blender/build_needle.py -- [preview dir]
 
 Writes models/ships/player.glb. FlapL and FlapR are the airbrakes, separate objects hinged at
-their front edge; the game opens them.
+their front edge; the game opens them. Rudder, Elevon, Canard and Nozzle (L and R) swing in turns.
 """
 import math
 import os
@@ -140,24 +140,30 @@ def main():
             pipe("line", [(s * 0.20, -0.06, -0.62 + d), (s * 0.31, -0.10 - d, -0.38 + d), (s * 0.385, -0.115 - d, -0.05), (s * 0.43, -0.12 - d, 0.55), (s * 0.44, -0.12 - d, 1.25), (s * 0.40, -0.09 - d * 0.6, 1.62), (s * 0.36, 0.0, 1.80)], r, m)
         for z in (0.0, 0.34, 0.68, 1.02):
             box("clamp", (s * 0.425, -0.155, z), (0.05, 0.125, 0.026), "hull_graphite", rot=(0, 0, s * 0.1))
-        nozzle(s * ex, ey, 1.86)
+        nozzle(s * ex, ey, 1.86, group="Nozzle" + side)
 
         # Wing: a swept blade with a lit tip, and the airbrake let into its root.
-        w0 = [(s * 0.55, 0.05, 0.86), (s * 1.02, 0.115, 1.66), (s * 1.10, 0.128, 2.02), (s * 0.98, 0.112, 1.98), (s * 0.57, 0.05, 1.72)]
+        w0 = [(s * 0.55, 0.05, 0.86), (s * 1.02, 0.115, 1.66), (s * 1.085, 0.124, 1.89), (s * 0.57, 0.05, 1.59)]
         slab("wing", w0, 0.075, 0.030, "hull_graphite")
-        w1 = [(s * 0.585, 0.098, 1.02), (s * 0.90, 0.137, 1.55), (s * 0.90, 0.137, 1.82), (s * 0.60, 0.098, 1.62)]
+        w1 = [(s * 0.585, 0.098, 1.02), (s * 0.90, 0.137, 1.55), (s * 0.90, 0.137, 1.75), (s * 0.60, 0.098, 1.57)]
         slab("wing_skin", w1, 0.022, 0.016, "hull_primary", bev=0.008)
-        w2 = [(s * 0.918, 0.139, 1.58), (s * 1.02, 0.143, 1.73), (s * 1.075, 0.146, 1.955), (s * 0.918, 0.139, 1.84)]
+        w2 = [(s * 0.918, 0.139, 1.58), (s * 1.02, 0.143, 1.73), (s * 1.06, 0.145, 1.85), (s * 0.918, 0.139, 1.76)]
         slab("wing_tip", w2, 0.020, 0.014, "hull_secondary", bev=0.008)
-        pipe("wing_light", [(s * 1.055, 0.122, 1.78), (s * 1.106, 0.129, 2.01)], 0.011, "glow_red" if s < 0 else "glow_light", seg=6)
-        # Canted tail fin.
-        f0 = [(s * 0.30, 0.20, 1.20), (s * 0.56, 0.62, 1.94), (s * 0.585, 0.655, 2.14), (s * 0.54, 0.59, 2.12), (s * 0.33, 0.22, 1.88)]
+        pipe("wing_light", [(s * 1.055, 0.122, 1.78), (s * 1.088, 0.126, 1.89)], 0.011, "glow_red" if s < 0 else "glow_light", seg=6)
+        surface("Elevon" + side, [(s * 0.60, 0.054, 1.635), (s * 1.09, 0.124, 1.92), (s * 1.135, 0.130, 2.20), (s * 0.645, 0.060, 1.97)],
+                0.046, 0.026, "hull_graphite", skin="hull_secondary", light="glow_edge")
+        surface("Canard" + side, [(s * 0.17, 0.005, -1.44), (s * 0.50, 0.03, -1.08), (s * 0.52, 0.03, -0.92), (s * 0.20, 0.005, -1.06)],
+                0.034, 0.016, "hull_secondary", hinge=((s * 0.19, 0.005, -1.25), (s * 0.51, 0.03, -1.01)))
+        # Canted tail fin, with a rudder.
+        f0 = [(s * 0.30, 0.20, 1.20), (s * 0.56, 0.62, 1.94), (s * 0.572, 0.637, 2.00), (s * 0.318, 0.213, 1.64)]
         slab("tail", f0, 0.055, 0.022, "hull_secondary")
         for q in (-1, 1):
             off = Vector((s * 0.030 * q, -0.018 * q, 0))
-            f1 = [Vector(p) + off for p in ((s * 0.345, 0.27, 1.40), (s * 0.47, 0.475, 1.76), (s * 0.49, 0.505, 2.00), (s * 0.365, 0.295, 1.84))]
+            f1 = [Vector(p) + off for p in ((s * 0.345, 0.27, 1.40), (s * 0.47, 0.475, 1.76), (s * 0.478, 0.487, 1.84), (s * 0.355, 0.278, 1.62))]
             slab("tail_skin", f1, 0.010, 0.006, "hull_primary", bev=0.006)
-        pipe("tail_light", [(s * 0.563, 0.626, 1.95), (s * 0.587, 0.658, 2.13)], 0.011, "glow_red", seg=6)
+        pipe("tail_light", [(s * 0.563, 0.626, 1.95), (s * 0.573, 0.640, 2.00)], 0.011, "glow_red", seg=6)
+        surface("Rudder" + side, [(s * 0.350, 0.268, 1.715), (s * 0.573, 0.636, 2.03), (s * 0.600, 0.665, 2.27), (s * 0.385, 0.300, 2.02)],
+                0.036, 0.022, "hull_secondary", skin="hull_primary", light="glow_red")
 
         # Airbrake: a panel on the shoulder that stands up into the wind.
         g = "Flap" + side

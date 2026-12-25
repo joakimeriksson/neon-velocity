@@ -43,14 +43,20 @@ func _take(ship: Ship) -> void:
 	add_child(_hull)
 	for mesh: MeshInstance3D in ship.body.find_children("*", "MeshInstance3D", true, false):
 		var part := String(mesh.name)
-		if not (part == "hull" or part.begins_with("Flap")):
+		var moving := part.begins_with("Flap")
+		for kind: String in ShipSurfaces.PARTS:
+			moving = moving or part.begins_with(kind)
+		if not (part == "hull" or moving):
 			continue
 		var copy := MeshInstance3D.new()
 		copy.mesh = mesh.mesh
 		for i in mesh.get_surface_override_material_count():
-			copy.set_surface_override_material(i, mesh.get_surface_override_material(i))
-		copy.set_instance_shader_parameter(&"damage", 1.0)
-		if part == "hull":
+			var mat := mesh.get_surface_override_material(i)
+			copy.set_surface_override_material(i, mat)
+			if mat is ShaderMaterial:
+				mat.set_shader_parameter("damage", 1.0)
+		# The wings and flaps tear off; the engines stay with the hull.
+		if part == "hull" or part.begins_with("Nozzle"):
 			_hull.add_child(copy)
 			copy.global_transform = mesh.global_transform
 		else:
@@ -68,7 +74,7 @@ func _take(ship: Ship) -> void:
 		mat.shader = ShipMaterials.SHADER
 		mat.set_shader_parameter("paint", ship.team_color if k < 4 else Color(0.2, 0.2, 0.22))
 		plate.material_override = mat
-		plate.set_instance_shader_parameter(&"damage", randf_range(0.3, 0.9))
+		mat.set_shader_parameter("damage", randf_range(0.3, 0.9))
 		add_child(plate)
 		plate.global_position = global_position + global_basis * Vector3(randf_range(-1.2, 1.2), 0.2, randf_range(-1.5, 1.5))
 		_throw(plate, ship.global_basis)

@@ -17,6 +17,7 @@ from mathutils.bvhtree import BVHTree
 
 rng = random.Random(7)
 OBJS = []
+HINGES = {}   # moving part: (point on its hinge, a second point along it)
 
 MATS = {   # name: colour, metallic, roughness, emission strength
     "hull_primary": ((0.80, 0.78, 0.72), 0.1, 0.38, 0),
@@ -29,6 +30,7 @@ MATS = {   # name: colour, metallic, roughness, emission strength
     "glass_canopy": ((0.012, 0.018, 0.026), 0.2, 0.06, 0),
     "glow_engine": ((0.25, 0.75, 1.0), 0.0, 0.4, 4),
     "glow_light": ((0.2, 0.85, 1.0), 0.0, 0.4, 3),
+    "glow_edge": ((0.2, 0.85, 1.0), 0.0, 0.4, 2),   # a wing flap's trailing edge; the game lights it in a turn
     "glow_red": ((1.0, 0.06, 0.03), 0.0, 0.4, 3),
     "decal_dark": ((0.03, 0.03, 0.035), 0.0, 0.55, 0),
     "decal_light": ((0.85, 0.85, 0.82), 0.0, 0.5, 0),
@@ -42,6 +44,7 @@ def B(p):
 def reset(primary=None, secondary=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     OBJS.clear()
+    HINGES.clear()
     rng.seed(7)
     for name, (col, metal, rough, emit) in MATS.items():
         col = {"hull_primary": primary, "hull_secondary": secondary}.get(name) or col
@@ -283,14 +286,35 @@ def pipe(name, pts, r, mat, seg=8, group="hull"):
     return add(name, verts, faces, mat, smooth=60, group=group)
 
 
-def nozzle(x, y, z, k=1.0, squash=1.0):
+def surface(group, pts, t0, t1, mat, hinge=None, skin=None, light=None):
+    """A control surface that the game swings: `pts` are front root, front tip, rear tip, rear
+    root. It hinges on its front edge, or on `hinge` (root point, tip point). `skin` lays a panel
+    on both faces, `light` runs a lit strip along the trailing edge."""
+    pts = [Vector(p) for p in pts]
+    a, b, c, d = pts
+    slab("surface", pts, t0, t1, mat, bev=0.008, group=group)
+    if skin:
+        mid = sum(pts, Vector()) / 4
+        slab("surface_skin", [mid + (p - mid) * 0.70 for p in pts], t0 + 0.008, t1 + 0.012, skin, bev=0.005, group=group)
+    pipe("knuckle", [a.lerp(b, 0.04), a.lerp(b, 0.96)], t0 * 0.42, "metal_titanium", seg=8, group=group)
+    if light:
+        pipe("edge_light", [d.lerp(c, 0.06), d.lerp(c, 0.94)], 0.017, light, seg=6, group=group)
+    h = hinge or (a, b)
+    HINGES[group] = (tuple(h[0]), tuple(h[1]))
+
+
+def nozzle(x, y, z, k=1.0, squash=1.0, group="hull"):
     """An engine from its collar (at z) aft: twelve petals, a burnt throat, glowing rings, and a
-    plug on struts. `k` scales it (1 = 0.17 m radius), `squash` flattens it."""
+    plug on struts. `k` scales it (1 = 0.17 m radius), `squash` flattens it. With a `group` of its
+    own everything behind the collar swivels."""
     c = (x, y, z - 1.86 * k)
+    if group != "hull":
+        HINGES[group] = ((x, y, z + 0.06 * k), (x, y + 0.3, z + 0.06 * k))
 
     def turn(name, prof, mat, **kw):
+        kw.setdefault("group", group)
         lathe(name, c, [(r * k, zz * k) for r, zz in prof], mat, squash=squash, **kw)
-    turn("collar", [(0.120, 1.88), (0.172, 1.90), (0.178, 1.95), (0.168, 1.99), (0.150, 1.99)], "metal_titanium", rims=(1, 2, 3))
+    turn("collar", [(0.120, 1.88), (0.172, 1.90), (0.178, 1.95), (0.168, 1.99), (0.150, 1.99)], "metal_titanium", rims=(1, 2, 3), group="hull")
     for i in range(12):
         a = 2 * math.pi * (i + 0.5) / 12
         ca, sa = math.cos(a), math.sin(a)
@@ -299,7 +323,7 @@ def nozzle(x, y, z, k=1.0, squash=1.0):
             for rr, ww in ((r, w), (r - t, w)):
                 for q in (-1, 1):
                     vs.append((c[0] + (ca * rr - sa * ww * q) * k, c[1] + (sa * rr + ca * ww * q) * k * squash, c[2] + zz * k))
-        add("petal", vs, [(0, 1, 5, 4), (3, 2, 6, 7), (0, 4, 6, 2), (1, 3, 7, 5), (4, 5, 7, 6), (0, 2, 3, 1)], "metal_burnt", {4, 5, 6, 7})
+        add("petal", vs, [(0, 1, 5, 4), (3, 2, 6, 7), (0, 4, 6, 2), (1, 3, 7, 5), (4, 5, 7, 6), (0, 2, 3, 1)], "metal_burnt", {4, 5, 6, 7}, group=group)
     turn("throat", [(0.150, 2.10), (0.135, 2.00), (0.118, 1.86), (0.060, 1.80), (0.0, 1.80)], "dark_recess")
     turn("glow_ring0", [(0.132, 2.035), (0.120, 2.03), (0.120, 2.01), (0.130, 2.00)], "glow_engine")
     turn("glow_ring1", [(0.112, 1.93), (0.096, 1.925), (0.096, 1.90), (0.112, 1.89)], "glow_engine")
@@ -308,7 +332,7 @@ def nozzle(x, y, z, k=1.0, squash=1.0):
     for i in range(4):
         a = math.pi / 4 + i * math.pi / 2
         box("strut", (c[0] + math.cos(a) * 0.08 * k, c[1] + math.sin(a) * 0.08 * k * squash, c[2] + 1.95 * k), (0.085 * k, 0.010, 0.05 * k),
-            "metal_titanium", rot=(0, 0, math.atan2(math.sin(a) * squash, math.cos(a))), bev=0.002)
+            "metal_titanium", rot=(0, 0, math.atan2(math.sin(a) * squash, math.cos(a))), bev=0.002, group=group)
 
 
 def canopy(z, y, length, w, h, trim="hull_primary", stripe="hull_secondary"):
@@ -422,8 +446,11 @@ def bake_ao(samples=40, reach=0.55):
 
 
 def finish(groups, empties, path, origins=None):
-    """Join by group and export. Returns the triangle count. Moving groups get their own origin."""
-    origins = origins or {}
+    """Join by group and export. Returns the triangle count. Moving groups get their own origin,
+    and those in HINGES an empty, <group>Axis, further along the hinge."""
+    origins = {**(origins or {}), **{g: h[0] for g, h in HINGES.items()}}
+    groups = groups + sorted(HINGES)
+    empties = {**empties, **{g + "Axis": h[1] for g, h in HINGES.items()}}
     tris = 0
     by_group = {g: [o for o in OBJS if o["group"] == g] for g in groups}   # joining frees the parts
     for g, obs in by_group.items():

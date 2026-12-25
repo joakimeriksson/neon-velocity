@@ -10,7 +10,7 @@ uniform float wear = 1.0;      // how much of the finish can chip (0 for bare me
 uniform float wet = 0.0;       // 1 = racing in the rain
 uniform vec3 rim_light : source_color = vec3(0.35, 0.75, 1.0);
 uniform float rim_strength = 0.25;
-instance uniform float damage = 0.0;   // 0..1
+uniform float damage = 0.0;   // 0..1
 
 varying vec3 opos;
 varying vec3 onormal;

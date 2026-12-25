@@ -16,12 +16,11 @@ const PAINTS := {   # role: [metal, rough, wear, rim]
 }
 const SHADER := preload("res://shaders/ship_hull.gdshader")
 
-static var _shared := {}
-
 
 ## Dresses `model` and returns the engine-glow material, unique to this ship so throttle can
-## drive it, or null if the model has none.
-static func dress(model: Node3D, wet: float) -> StandardMaterial3D:
+## drive it, or null if the model has none. The paints are this ship's own too, and end up in
+## `paints`, so it can scorch by itself: as a per-object value the web build runs out of room.
+static func dress(model: Node3D, wet: float, paints: Dictionary) -> StandardMaterial3D:
 	var engine: StandardMaterial3D = null
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		for i in mesh.mesh.get_surface_count():
@@ -30,7 +29,7 @@ static func dress(model: Node3D, wet: float) -> StandardMaterial3D:
 				continue
 			var role := source.resource_name
 			if PAINTS.has(role):
-				mesh.set_surface_override_material(i, _paint(role, source.albedo_color, wet))
+				mesh.set_surface_override_material(i, _paint(role, source.albedo_color, wet, paints))
 			elif role == "glow_engine":
 				if engine == null:
 					engine = source.duplicate()
@@ -39,9 +38,8 @@ static func dress(model: Node3D, wet: float) -> StandardMaterial3D:
 	return engine
 
 
-static func _paint(role: String, color: Color, wet: float) -> ShaderMaterial:
-	var key := "%s %s %.1f" % [role, color.to_html(), wet]
-	if not _shared.has(key):
+static func _paint(role: String, color: Color, wet: float, paints: Dictionary) -> ShaderMaterial:
+	if not paints.has(role):
 		var spec: Array = PAINTS[role]
 		var mat := ShaderMaterial.new()
 		mat.shader = SHADER
@@ -51,5 +49,5 @@ static func _paint(role: String, color: Color, wet: float) -> ShaderMaterial:
 		mat.set_shader_parameter("wear", spec[2])
 		mat.set_shader_parameter("rim_strength", spec[3])
 		mat.set_shader_parameter("wet", wet)
-		_shared[key] = mat
-	return _shared[key]
+		paints[role] = mat
+	return paints[role]
